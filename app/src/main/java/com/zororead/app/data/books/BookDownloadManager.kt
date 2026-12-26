@@ -26,17 +26,29 @@ object BookDownloadManager {
     suspend fun download(
         context: Context,
         book: CatalogBook,
+        preferredFormat: String? = null,
         onProgress: (Float) -> Unit
     ): Result<BookEntity> = withContext(Dispatchers.IO) {
         runCatching {
             val candidates = buildList {
-                book.epubUrl?.let { add(it to "EPUB") }
-                book.txtUrl?.let { add(it to "TXT") }
-                // If an Internet Archive EPUB is missing, try its PDF
-                if (book.epubUrl?.contains("archive.org/download/") == true) {
-                    add(book.epubUrl!!.replace(".epub", ".pdf") to "PDF")
+                when (preferredFormat?.uppercase()) {
+                    "PDF" -> {
+                        book.pdfUrl?.let { add(it to "PDF") }
+                        book.epubUrl?.let { add(it to "EPUB") }
+                        book.txtUrl?.let { add(it to "TXT") }
+                    }
+                    "EPUB" -> {
+                        book.epubUrl?.let { add(it to "EPUB") }
+                        book.pdfUrl?.let { add(it to "PDF") }
+                        book.txtUrl?.let { add(it to "TXT") }
+                    }
+                    else -> {
+                        book.epubUrl?.let { add(it to "EPUB") }
+                        book.pdfUrl?.let { add(it to "PDF") }
+                        book.txtUrl?.let { add(it to "TXT") }
+                    }
                 }
-            }
+            }.distinctBy { it.first }
             if (candidates.isEmpty()) {
                 error("No free download available for this edition")
             }

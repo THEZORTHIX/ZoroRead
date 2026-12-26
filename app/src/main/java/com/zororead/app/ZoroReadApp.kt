@@ -2,6 +2,11 @@ package com.zororead.app
 
 import android.app.Application
 import androidx.room.Room
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import coil3.request.crossfade
 import com.zororead.app.data.auth.SupabaseAuthClient
 import com.zororead.app.data.chat.SupabaseChatClient
 import com.zororead.app.data.db.ZoroReadDatabase
@@ -11,8 +16,9 @@ import com.zororead.app.data.stats.ReadingStatsStore
 import com.zororead.app.data.update.AppUpdateChecker
 import com.zororead.catalog.GutendexClient
 import com.zororead.catalog.OpenLibraryClient
+import okio.Path.Companion.toOkioPath
 
-class ZoroReadApp : Application() {
+class ZoroReadApp : Application(), SingletonImageLoader.Factory {
     lateinit var database: ZoroReadDatabase
         private set
     lateinit var prefs: ReaderPreferences
@@ -48,5 +54,23 @@ class ZoroReadApp : Application() {
         auth = SupabaseAuthClient(this)
         updateChecker = AppUpdateChecker()
         readingStats = ReadingStatsStore(this)
+    }
+
+    // Fast memory + disk cache for book covers so scrolling feels instantaneous
+    override fun newImageLoader(context: android.content.Context): ImageLoader {
+        return ImageLoader.Builder(context)
+            .crossfade(true)
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizePercent(context, 0.20)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("cover_cache").toOkioPath())
+                    .maxSizeBytes(64L * 1024L * 1024L)
+                    .build()
+            }
+            .build()
     }
 }

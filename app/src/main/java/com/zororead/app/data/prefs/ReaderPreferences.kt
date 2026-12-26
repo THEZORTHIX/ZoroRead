@@ -27,6 +27,7 @@ enum class PdfColorMode(val label: String) {
 }
 
 data class ReaderPrefsState(
+    val appThemeId: String = "obsidian_amber",
     val readerTheme: ReaderTheme = ReaderTheme.SEPIA,
     val fontSizeSp: Float = 18f,
     val lineHeightMultiplier: Float = 1.55f,
@@ -80,6 +81,7 @@ class ReaderPreferences(context: Context) {
         val colorName = prefs.getString("pdf_color", if (pdfNight) PdfColorMode.NIGHT.name else PdfColorMode.ORIGINAL.name)
         val pdfColor = PdfColorMode.entries.firstOrNull { it.name == colorName } ?: PdfColorMode.ORIGINAL
         return ReaderPrefsState(
+            appThemeId = prefs.getString("app_theme_id", "obsidian_amber") ?: "obsidian_amber",
             readerTheme = theme,
             fontSizeSp = prefs.getFloat("font_size_sp", 18f),
             lineHeightMultiplier = prefs.getFloat("line_height", 1.55f),
@@ -97,6 +99,11 @@ class ReaderPreferences(context: Context) {
             supabaseUrlOverride = prefs.getString("sb_url", "").orEmpty(),
             supabaseAnonKeyOverride = prefs.getString("sb_key", "").orEmpty()
         )
+    }
+
+    fun setAppThemeId(id: String) {
+        prefs.edit().putString("app_theme_id", id).apply()
+        _state.value = _state.value.copy(appThemeId = id)
     }
 
     fun setReaderTheme(theme: ReaderTheme) {

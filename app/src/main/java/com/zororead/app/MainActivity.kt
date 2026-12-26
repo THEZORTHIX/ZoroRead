@@ -9,9 +9,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +56,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -87,7 +92,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            ZoroReadTheme {
+            val app = application as ZoroReadApp
+            val appPrefs by app.prefs.state.collectAsState()
+            ZoroReadTheme(presetId = appPrefs.appThemeId) {
                 ZoroReadRoot()
             }
         }
@@ -130,6 +137,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
     val updateDownloadError by vm.updateDownloadError.collectAsState()
     val toast by vm.toast.collectAsState()
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
 
     var currentTab by remember { mutableStateOf(ReadTab.LIBRARY) }
     var showAuthDialog by remember { mutableStateOf(false) }
@@ -241,7 +249,14 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
             }
 
             else -> {
-                when (currentTab) {
+                AnimatedContent(
+                    targetState = currentTab,
+                    transitionSpec = {
+                        fadeIn(animationSpec = tween(140)) togetherWith fadeOut(animationSpec = tween(100))
+                    },
+                    label = "zoroReadTab"
+                ) { activeTab ->
+                when (activeTab) {
                     ReadTab.LIBRARY -> LibraryScreen(
                         books = books,
                         readingStats = readingStats,
@@ -259,10 +274,12 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         state = discover,
                         onQueryChange = vm::onDiscoverQueryChange,
                         onTopicChange = vm::onDiscoverTopicChange,
+                        onFormatFilterChange = vm::onDiscoverFormatFilterChange,
+                        onSortModeChange = vm::onDiscoverSortModeChange,
                         onSearch = { vm.loadDiscover(1, append = false) },
                         onLoadMore = { discover.nextPage?.let { vm.loadDiscover(it, append = true) } },
                         onSelectBook = vm::selectCatalogBook,
-                        onDownloadBook = vm::downloadAndOpenCatalogBook,
+                        onDownloadBook = { book, fmt -> vm.downloadAndOpenCatalogBook(book, fmt) },
                         onDiscussBook = { b -> vm.openChatRoom(b.chatRoomId, b.title) }
                     )
 
@@ -322,8 +339,10 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         onPushCloudBackup = vm::pushCloudBackup,
                         onPullCloudBackup = vm::pullCloudBackupByHandle,
                         onReaderThemeChange = vm::setReaderTheme,
+                        onAppThemeChange = vm::setAppThemeId,
                         onUnblock = vm::unblockUser
                     )
+                }
                 }
 
                 // Bottom floating pill navigation bar
@@ -353,6 +372,9 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(if (selected) ZoroReadColors.AccentSoft else Color.Transparent)
                                         .clickable {
+                                            if (currentTab != tab) {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
                                             currentTab = tab
                                             if (tab == ReadTab.SOCIAL) vm.refreshSocial()
                                         }

@@ -53,9 +53,26 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
+enum class BookFormatFilter(val label: String) {
+    ALL("All Formats"),
+    FREE_ONLY("Free Only"),
+    EPUB("EPUB"),
+    PDF("PDF")
+}
+
+enum class BookSortMode(val label: String) {
+    RELEVANCE("Relevance"),
+    POPULAR("Popular"),
+    ALPHA("A–Z"),
+    NEWEST("Newest"),
+    OLDEST("Oldest")
+}
+
 data class DiscoverUiState(
     val query: String = "",
     val topic: String = "All",
+    val formatFilter: BookFormatFilter = BookFormatFilter.ALL,
+    val sortMode: BookSortMode = BookSortMode.RELEVANCE,
     val books: List<CatalogBook> = emptyList(),
     val isLoading: Boolean = false,
     val nextPage: Int? = null,
@@ -63,7 +80,24 @@ data class DiscoverUiState(
     val downloadingBookId: String? = null,
     val downloadProgress: Float = 0f,
     val selectedBook: CatalogBook? = null
-)
+) {
+    val visibleBooks: List<CatalogBook>
+        get() {
+            val filtered = when (formatFilter) {
+                BookFormatFilter.ALL -> books
+                BookFormatFilter.FREE_ONLY -> books.filter { it.bestDownloadUrl != null }
+                BookFormatFilter.EPUB -> books.filter { it.hasEpub }
+                BookFormatFilter.PDF -> books.filter { it.hasPdf }
+            }
+            return when (sortMode) {
+                BookSortMode.RELEVANCE -> filtered
+                BookSortMode.POPULAR -> filtered.sortedByDescending { it.downloadCount }
+                BookSortMode.ALPHA -> filtered.sortedBy { it.title.lowercase() }
+                BookSortMode.NEWEST -> filtered.sortedByDescending { it.publishYear ?: 0 }
+                BookSortMode.OLDEST -> filtered.sortedBy { it.publishYear ?: Int.MAX_VALUE }
+            }
+        }
+}
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as ZoroReadApp
@@ -220,7 +254,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _discover.update { it.copy(query = query) }
         discoverSearchJob?.cancel()
         discoverSearchJob = viewModelScope.launch {
-            delay(220L)
+            delay(160L)
             runDiscoverFetch(page = 1, append = false)
         }
     }
@@ -231,6 +265,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         discoverSearchJob = viewModelScope.launch {
             runDiscoverFetch(page = 1, append = false)
         }
+    }
+
+    fun onDiscoverFormatFilterChange(filter: BookFormatFilter) {
+        _discover.update { it.copy(formatFilter = filter) }
+    }
+
+    fun onDiscoverSortModeChange(mode: BookSortMode) {
+        _discover.update { it.copy(sortMode = mode) }
     }
 
     fun loadDiscover(page: Int = 1, append: Boolean = false) {
@@ -303,10 +345,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _discover.update { it.copy(selectedBook = book) }
     }
 
-    fun downloadAndOpenCatalogBook(book: CatalogBook) {
+    fun downloadAndOpenCatalogBook(book: CatalogBook, preferredFormat: String? = null) {
         viewModelScope.launch {
             val existing = dao.getBook(book.id)
-            if (existing != null && File(existing.filePath).exists()) {
+            if (existing != null && File(existing.filePath).exists() &&
+                (preferredFormat == null || existing.format.equals(preferredFormat, true))
+            ) {
                 _discover.update { it.copy(selectedBook = null) }
                 openBook(existing)
                 return@launch
@@ -316,7 +360,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             _discover.update { it.copy(downloadingBookId = book.id, downloadProgress = 0f) }
-            val res = BookDownloadManager.download(app, book) { p ->
+            val res = BookDownloadManager.download(app, book, preferredFormat = preferredFormat) { p ->
                 _discover.update { it.copy(downloadProgress = p) }
             }
             _discover.update { it.copy(downloadingBookId = null, downloadProgress = 0f) }
@@ -866,6 +910,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- Preferences ----
+    fun setAppThemeId(id: String) = app.prefs.setAppThemeId(id)
     fun setReaderTheme(theme: ReaderTheme) = app.prefs.setReaderTheme(theme)
     fun setFontSize(sizeSp: Float) = app.prefs.setFontSize(sizeSp)
     fun setLineHeight(mult: Float) = app.prefs.setLineHeight(mult)

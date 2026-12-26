@@ -32,6 +32,11 @@ data class EpubMeta(
  */
 object EpubParser {
 
+    // In-memory LRU cache of the last 3 parsed books for instant reopening
+    private val parsedCache = object : LinkedHashMap<String, ParsedBook>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ParsedBook>?): Boolean = size > 3
+    }
+
     fun parseMetadata(file: File): EpubMeta {
         return runCatching {
             ZipFile(file).use { zip ->
@@ -71,47 +76,56 @@ object EpubParser {
     }
 
     fun parseBook(file: File, format: String, fallbackTitle: String, fallbackAuthor: String): ParsedBook {
-        if (format.equals("TXT", ignoreCase = true)) {
-            return parseTxt(file, fallbackTitle, fallbackAuthor)
+        val cacheKey = "${file.absolutePath}:${file.length()}:${file.lastModified()}"
+        synchronized(parsedCache) {
+            parsedCache[cacheKey]?.let { return it }
         }
-        return runCatching {
-            ZipFile(file).use { zip ->
-                val opfPath = findOpfPath(zip) ?: error("Missing container.xml / OPF")
-                val opfDir = opfPath.substringBeforeLast("/", "")
-                val opfXml = readEntryText(zip, opfPath) ?: error("Could not read OPF")
-                val opf = parseOpf(opfXml)
+        val parsed = if (format.equals("TXT", ignoreCase = true)) {
+            parseTxt(file, fallbackTitle, fallbackAuthor)
+        } else {
+            runCatching {
+                ZipFile(file).use { zip ->
+                    val opfPath = findOpfPath(zip) ?: error("Missing container.xml / OPF")
+                    val opfDir = opfPath.substringBeforeLast("/", "")
+                    val opfXml = readEntryText(zip, opfPath) ?: error("Could not read OPF")
+                    val opf = parseOpf(opfXml)
 
-                val chapters = mutableListOf<BookChapter>()
-                for (idref in opf.spine) {
-                    val item = opf.manifest[idref] ?: continue
-                    val fullPath = resolvePath(opfDir, item.href)
-                    val xhtml = readEntryText(zip, fullPath) ?: continue
-                    val (extractedTitle, paragraphs) = htmlToParagraphs(xhtml)
-                    if (paragraphs.isEmpty()) continue
-                    val chTitle = extractedTitle?.takeIf { it.isNotBlank() && it.length <= 90 }
-                        ?: "Section ${chapters.size + 1}"
-                    chapters.add(
-                        BookChapter(
-                            index = chapters.size,
-                            title = chTitle,
-                            paragraphs = paragraphs
+                    val chapters = mutableListOf<BookChapter>()
+                    for (idref in opf.spine) {
+                        val item = opf.manifest[idref] ?: continue
+                        val fullPath = resolvePath(opfDir, item.href)
+                        val xhtml = readEntryText(zip, fullPath) ?: continue
+                        val (extractedTitle, paragraphs) = htmlToParagraphs(xhtml)
+                        if (paragraphs.isEmpty()) continue
+                        val chTitle = extractedTitle?.takeIf { it.isNotBlank() && it.length <= 90 }
+                            ?: "Section ${chapters.size + 1}"
+                        chapters.add(
+                            BookChapter(
+                                index = chapters.size,
+                                title = chTitle,
+                                paragraphs = paragraphs
+                            )
                         )
+                    }
+
+                    if (chapters.isEmpty()) {
+                        error("No readable chapters found in EPUB")
+                    }
+
+                    ParsedBook(
+                        title = opf.title?.takeIf { it.isNotBlank() } ?: fallbackTitle,
+                        author = opf.author?.takeIf { it.isNotBlank() } ?: fallbackAuthor,
+                        chapters = chapters
                     )
                 }
-
-                if (chapters.isEmpty()) {
-                    error("No readable chapters found in EPUB")
-                }
-
-                ParsedBook(
-                    title = opf.title?.takeIf { it.isNotBlank() } ?: fallbackTitle,
-                    author = opf.author?.takeIf { it.isNotBlank() } ?: fallbackAuthor,
-                    chapters = chapters
-                )
+            }.getOrElse {
+                parseTxt(file, fallbackTitle, fallbackAuthor)
             }
-        }.getOrElse {
-            parseTxt(file, fallbackTitle, fallbackAuthor)
         }
+        synchronized(parsedCache) {
+            parsedCache[cacheKey] = parsed
+        }
+        return parsed
     }
 
     private fun parseTxt(file: File, fallbackTitle: String, fallbackAuthor: String): ParsedBook {

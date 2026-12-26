@@ -127,6 +127,9 @@ class OpenLibraryClient(
         val epubUrl = if (isPublic && !iaId.isNullOrBlank()) {
             "https://archive.org/download/$iaId/$iaId.epub"
         } else null
+        val pdfUrl = if (isPublic && !iaId.isNullOrBlank()) {
+            "https://archive.org/download/$iaId/$iaId.pdf"
+        } else null
         val txtUrl = if (isPublic && !iaId.isNullOrBlank()) {
             "https://archive.org/download/$iaId/${iaId}_djvu.txt"
         } else null
@@ -139,6 +142,7 @@ class OpenLibraryClient(
             subjects = subjects,
             downloadCount = editions,
             epubUrl = epubUrl,
+            pdfUrl = pdfUrl,
             txtUrl = txtUrl,
             source = CatalogSource.OPEN_LIBRARY,
             publishYear = year
@@ -172,6 +176,10 @@ class OpenLibraryClient(
             ebookAccess == "public" && !iaId.isNullOrBlank() -> "https://archive.org/download/$iaId/$iaId.epub"
             else -> null
         }
+        val pdfUrl = when {
+            ebookAccess == "public" && !iaId.isNullOrBlank() -> "https://archive.org/download/$iaId/$iaId.pdf"
+            else -> null
+        }
         val txtUrl = when {
             gutenbergId != null -> "https://www.gutenberg.org/ebooks/$gutenbergId.txt.utf-8"
             ebookAccess == "public" && !iaId.isNullOrBlank() -> "https://archive.org/download/$iaId/${iaId}_djvu.txt"
@@ -186,6 +194,7 @@ class OpenLibraryClient(
             subjects = subjects,
             downloadCount = editions,
             epubUrl = epubUrl,
+            pdfUrl = pdfUrl,
             txtUrl = txtUrl,
             source = if (gutenbergId != null) CatalogSource.GUTENDEX else CatalogSource.OPEN_LIBRARY,
             publishYear = year

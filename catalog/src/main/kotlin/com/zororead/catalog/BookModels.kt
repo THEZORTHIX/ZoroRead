@@ -19,15 +19,23 @@ data class CatalogBook(
     val languages: List<String> = emptyList(),
     val downloadCount: Int = 0,
     val epubUrl: String? = null,
+    val pdfUrl: String? = null,
     val txtUrl: String? = null,
     val source: CatalogSource = CatalogSource.GUTENDEX,
     val publishYear: Int? = null
 ) {
     val bestDownloadUrl: String?
-        get() = epubUrl ?: txtUrl
+        get() = epubUrl ?: pdfUrl ?: txtUrl
 
     val bestFormat: BookFormat
-        get() = if (epubUrl != null) BookFormat.EPUB else BookFormat.TXT
+        get() = when {
+            epubUrl != null -> BookFormat.EPUB
+            pdfUrl != null -> BookFormat.PDF
+            else -> BookFormat.TXT
+        }
+
+    val hasPdf: Boolean get() = pdfUrl != null
+    val hasEpub: Boolean get() = epubUrl != null
 
     val chatRoomId: String
         get() {

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -70,10 +71,13 @@ import com.zororead.app.data.db.SavedChatArchiveEntity
 import com.zororead.app.data.prefs.ReaderPrefsState
 import com.zororead.app.data.prefs.ReaderTheme
 import com.zororead.app.data.stats.ReadingStatsState
+import com.zororead.app.ui.BookFormatFilter
+import com.zororead.app.ui.BookSortMode
 import com.zororead.app.ui.DiscoverUiState
 import com.zororead.app.ui.MainViewModel
 import com.zororead.app.ui.theme.InkSurface
 import com.zororead.app.ui.theme.ZoroReadColors
+import com.zororead.app.ui.theme.ZoroReadThemePresets
 import com.zororead.catalog.CatalogBook
 import java.io.File
 import java.text.SimpleDateFormat
@@ -81,6 +85,7 @@ import java.util.Date
 import java.util.Locale
 
 private val Topics = listOf("All", "Fiction", "Fantasy", "Sci-Fi", "Mystery", "Romance", "History", "Philosophy", "Horror")
+private val LibraryFilters = listOf("All", "Reading", "Favorites", "EPUB", "PDF")
 
 @Composable
 fun LibraryScreen(
@@ -93,6 +98,18 @@ fun LibraryScreen(
     onDeleteBook: (BookEntity) -> Unit,
     onExploreFree: () -> Unit
 ) {
+    var activeFilter by remember { mutableStateOf("All") }
+    val continueBook = remember(books) { books.firstOrNull { it.lastOpenedAt > 0L && it.progressPercent < 100 } }
+    val filteredBooks = remember(books, activeFilter) {
+        when (activeFilter) {
+            "Reading" -> books.filter { it.progressPercent in 1..99 }
+            "Favorites" -> books.filter { it.isFavorite }
+            "EPUB" -> books.filter { it.format.equals("EPUB", true) || it.format.equals("TXT", true) }
+            "PDF" -> books.filter { it.format.equals("PDF", true) }
+            else -> books
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 52.dp, bottom = 120.dp),
@@ -145,7 +162,61 @@ fun LibraryScreen(
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("${readingStats.totalPagesRead}", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary, fontWeight = FontWeight.Bold)
-                            Text("Pages", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextMuted)
+                            Text("Pages", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                        }
+                    }
+                }
+            }
+            if (continueBook != null) {
+                Spacer(Modifier.height(10.dp))
+                InkSurface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = ZoroReadColors.AccentSoft,
+                    borderColor = ZoroReadColors.Accent.copy(alpha = 0.45f),
+                    onClick = { onOpenBook(continueBook) }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("CONTINUE READING", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent, fontWeight = FontWeight.Bold)
+                            Text(continueBook.title, style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${continueBook.author} • ${continueBook.progressPercent}% done", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            LinearProgressIndicator(
+                                progress = { (continueBook.progressPercent / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(4.dp),
+                                color = ZoroReadColors.Accent,
+                                trackColor = ZoroReadColors.CardAlt
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Button(
+                            onClick = { onOpenBook(continueBook) },
+                            colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B)),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                        ) { Text("Read", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall) }
+                    }
+                }
+            }
+            if (books.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(LibraryFilters) { flt ->
+                        val selected = activeFilter == flt
+                        InkSurface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) ZoroReadColors.AccentSoft else ZoroReadColors.Card,
+                            borderColor = if (selected) ZoroReadColors.Accent else ZoroReadColors.Border,
+                            onClick = { activeFilter = flt }
+                        ) {
+                            Text(
+                                flt,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) ZoroReadColors.Accent else ZoroReadColors.TextSecondary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
                         }
                     }
                 }
@@ -181,7 +252,7 @@ fun LibraryScreen(
                 }
             }
         } else {
-            items(books, key = { it.id }) { book ->
+            items(filteredBooks, key = { it.id }) { book ->
                 InkSurface(shape = RoundedCornerShape(20.dp), onClick = { onOpenBook(book) }) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -251,12 +322,17 @@ fun DiscoverScreen(
     state: DiscoverUiState,
     onQueryChange: (String) -> Unit,
     onTopicChange: (String) -> Unit,
+    onFormatFilterChange: (BookFormatFilter) -> Unit,
+    onSortModeChange: (BookSortMode) -> Unit,
     onSearch: () -> Unit,
     onLoadMore: () -> Unit,
     onSelectBook: (CatalogBook?) -> Unit,
-    onDownloadBook: (CatalogBook) -> Unit,
+    onDownloadBook: (CatalogBook, String?) -> Unit,
     onDiscussBook: (CatalogBook) -> Unit
 ) {
+    val shownBooks = remember(state.books, state.formatFilter, state.sortMode) {
+        state.visibleBooks
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 52.dp, bottom = 120.dp),
@@ -310,9 +386,50 @@ fun DiscoverScreen(
                     }
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            // Format filters (All / Free Only / EPUB / PDF)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(BookFormatFilter.entries) { fmt ->
+                    val selected = state.formatFilter == fmt
+                    InkSurface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) ZoroReadColors.Success.copy(alpha = 0.18f) else ZoroReadColors.CardAlt,
+                        borderColor = if (selected) ZoroReadColors.Success else ZoroReadColors.Border,
+                        onClick = { onFormatFilterChange(fmt) }
+                    ) {
+                        Text(
+                            fmt.label,
+                            color = if (selected) ZoroReadColors.Success else ZoroReadColors.TextSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            // Sort methods (Relevance / Popular / A–Z / Newest / Oldest)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(BookSortMode.entries) { mode ->
+                    val selected = state.sortMode == mode
+                    InkSurface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) ZoroReadColors.AccentSoft else ZoroReadColors.CardAlt,
+                        borderColor = if (selected) ZoroReadColors.Accent else ZoroReadColors.Border,
+                        onClick = { onSortModeChange(mode) }
+                    ) {
+                        Text(
+                            "Sort: ${mode.label}",
+                            color = if (selected) ZoroReadColors.Accent else ZoroReadColors.TextMuted,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
         }
 
-        if (state.isLoading && state.books.isEmpty()) {
+        if (state.isLoading && shownBooks.isEmpty()) {
             item {
                 Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = ZoroReadColors.Accent)
@@ -320,15 +437,25 @@ fun DiscoverScreen(
             }
         }
 
-        if (state.error != null && state.books.isEmpty()) {
+        if (state.error != null && shownBooks.isEmpty()) {
             item {
                 InkSurface(shape = RoundedCornerShape(16.dp)) {
                     Text(state.error, color = ZoroReadColors.Danger, modifier = Modifier.padding(14.dp))
                 }
             }
+        } else if (!state.isLoading && state.books.isNotEmpty() && shownBooks.isEmpty()) {
+            item {
+                InkSurface(shape = RoundedCornerShape(16.dp)) {
+                    Text(
+                        "No books match \"${state.formatFilter.label}\" here. Try \"All Formats\" or another search.",
+                        color = ZoroReadColors.TextSecondary,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
         }
 
-        items(state.books, key = { it.id }) { book ->
+        items(shownBooks, key = { it.id }) { book ->
             val isDownloading = state.downloadingBookId == book.id
             val canDownload = book.bestDownloadUrl != null
             InkSurface(shape = RoundedCornerShape(18.dp), onClick = { onSelectBook(book) }) {
@@ -358,11 +485,16 @@ fun DiscoverScreen(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(book.title, style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(book.author, style = MaterialTheme.typography.bodyMedium, color = ZoroReadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val formatsLabel = buildList {
+                            if (book.hasEpub) add("EPUB")
+                            if (book.hasPdf) add("PDF")
+                            if (!book.hasEpub && !book.hasPdf && book.txtUrl != null) add("TXT")
+                        }.joinToString(" / ")
                         Text(
                             if (canDownload) {
-                                "FREE ${book.bestFormat.name}${book.publishYear?.let { " • $it" }.orEmpty()}"
+                                "FREE $formatsLabel${book.publishYear?.let { " • $it" }.orEmpty()}"
                             } else {
-                                "Catalog entry (chat / upload PDF)${book.publishYear?.let { " • $it" }.orEmpty()}"
+                                "Catalog only (chat or upload PDF)${book.publishYear?.let { " • $it" }.orEmpty()}"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (canDownload) ZoroReadColors.Success else ZoroReadColors.TextMuted
@@ -376,7 +508,7 @@ fun DiscoverScreen(
                         }
                     }
                     if (canDownload) {
-                        IconButton(onClick = { onDownloadBook(book) }, enabled = !isDownloading) {
+                        IconButton(onClick = { onDownloadBook(book, null) }, enabled = !isDownloading) {
                             if (isDownloading) {
                                 CircularProgressIndicator(color = ZoroReadColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                             } else {
@@ -429,9 +561,23 @@ fun DiscoverScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (book.bestDownloadUrl != null) {
+                        if (book.hasEpub) {
                             Button(
-                                onClick = { onDownloadBook(book) },
+                                onClick = { onDownloadBook(book, "EPUB") },
+                                colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B)),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Read EPUB") }
+                        }
+                        if (book.hasPdf) {
+                            Button(
+                                onClick = { onDownloadBook(book, "PDF") },
+                                colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.CardAlt, contentColor = ZoroReadColors.Accent),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Read PDF") }
+                        }
+                        if (!book.hasEpub && !book.hasPdf && book.txtUrl != null) {
+                            Button(
+                                onClick = { onDownloadBook(book, "TXT") },
                                 colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B)),
                                 modifier = Modifier.weight(1f)
                             ) { Text("Read Free") }
@@ -442,7 +588,7 @@ fun DiscoverScreen(
                         }) {
                             Icon(Icons.Rounded.Forum, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Open Room", color = ZoroReadColors.Accent)
+                            Text("Room", color = ZoroReadColors.Accent)
                         }
                     }
                 }
@@ -743,6 +889,7 @@ fun SettingsScreen(
     onPushCloudBackup: (password: String) -> Unit,
     onPullCloudBackup: (handle: String, password: String) -> Unit,
     onReaderThemeChange: (ReaderTheme) -> Unit,
+    onAppThemeChange: (String) -> Unit = {},
     onUnblock: (String) -> Unit
 ) {
     var nameDraft by remember(prefs.chatDisplayName) { mutableStateOf(prefs.chatDisplayName) }
@@ -758,6 +905,44 @@ fun SettingsScreen(
     ) {
         item {
             Text("Settings", style = MaterialTheme.typography.displaySmall, color = ZoroReadColors.TextPrimary)
+        }
+
+        item {
+            InkSurface(shape = RoundedCornerShape(20.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("App Theme", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(ZoroReadThemePresets, key = { it.id }) { preset ->
+                            val selected = prefs.appThemeId == preset.id
+                            InkSurface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = preset.card,
+                                borderColor = if (selected) preset.accent else preset.border,
+                                onClick = { onAppThemeChange(preset.id) }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(preset.accent)
+                                    )
+                                    Text(
+                                        preset.label,
+                                        color = if (selected) preset.accent else preset.textPrimary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         item {
@@ -942,7 +1127,7 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.Info, null, tint = ZoroReadColors.Accent)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("ZoroRead v0.6.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text("ZoroRead v0.7.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
                         Text("Open Library + Gutenberg + Supabase Rooms • By @I914900HX", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                     }
                 }
