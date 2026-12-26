@@ -1,0 +1,883 @@
+package com.zororead.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import coil3.compose.AsyncImage
+import com.zororead.app.data.db.BlockedUserEntity
+import com.zororead.app.data.db.BookEntity
+import com.zororead.app.data.db.ChatRoomEntity
+import com.zororead.app.data.db.SavedChatArchiveEntity
+import com.zororead.app.data.prefs.ReaderPrefsState
+import com.zororead.app.data.prefs.ReaderTheme
+import com.zororead.app.ui.DiscoverUiState
+import com.zororead.app.ui.MainViewModel
+import com.zororead.app.ui.theme.InkSurface
+import com.zororead.app.ui.theme.ZoroReadColors
+import com.zororead.catalog.CatalogBook
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val Topics = listOf("All", "Fiction", "Fantasy", "Sci-Fi", "Mystery", "Romance", "History", "Philosophy", "Horror")
+
+@Composable
+fun LibraryScreen(
+    books: List<BookEntity>,
+    onImportClick: () -> Unit,
+    onOpenBook: (BookEntity) -> Unit,
+    onOpenBookChat: (BookEntity) -> Unit,
+    onToggleFavorite: (BookEntity) -> Unit,
+    onDeleteBook: (BookEntity) -> Unit,
+    onExploreFree: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 52.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("ZoroRead", style = MaterialTheme.typography.displaySmall, color = ZoroReadColors.TextPrimary)
+                    Text("By @I914900HX", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent)
+                }
+                InkSurface(
+                    shape = RoundedCornerShape(50),
+                    color = ZoroReadColors.AccentSoft,
+                    borderColor = ZoroReadColors.Accent.copy(alpha = 0.5f),
+                    onClick = onImportClick
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.UploadFile, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Upload PDF/EPUB", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        if (books.isEmpty()) {
+            item {
+                Spacer(Modifier.height(16.dp))
+                InkSurface(shape = RoundedCornerShape(22.dp)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(48.dp))
+                        Text("Your shelf is empty", style = MaterialTheme.typography.headlineSmall, color = ZoroReadColors.TextPrimary)
+                        Text(
+                            "Upload your own PDF, EPUB, or TXT files — or browse 79,000+ free books.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ZoroReadColors.TextSecondary
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = onImportClick,
+                                colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B))
+                            ) { Text("Upload File") }
+                            TextButton(onClick = onExploreFree) {
+                                Text("Browse Free Books", color = ZoroReadColors.Accent)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            items(books, key = { it.id }) { book ->
+                InkSurface(shape = RoundedCornerShape(20.dp), onClick = { onOpenBook(book) }) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 56.dp, height = 80.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ZoroReadColors.CardAlt),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val coverModel = book.coverPathOrUrl?.let { path ->
+                                if (path.startsWith("http")) path else File(path)
+                            }
+                            if (coverModel != null) {
+                                AsyncImage(
+                                    model = coverModel,
+                                    contentDescription = book.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Text(book.format, style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(book.title, style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(book.author, style = MaterialTheme.typography.bodyMedium, color = ZoroReadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(book.format, style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent)
+                                Text("${book.progressPercent}% read", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextMuted)
+                            }
+                            LinearProgressIndicator(
+                                progress = { (book.progressPercent / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(3.dp),
+                                color = ZoroReadColors.Accent,
+                                trackColor = ZoroReadColors.CardAlt
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconButton(onClick = { onOpenBookChat(book) }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.Forum, "Discuss book", tint = ZoroReadColors.Accent, modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(onClick = { onToggleFavorite(book) }, modifier = Modifier.size(34.dp)) {
+                                Icon(
+                                    if (book.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    "Favorite",
+                                    tint = if (book.isFavorite) Color(0xFFFF6B9D) else ZoroReadColors.TextMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(onClick = { onDeleteBook(book) }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.DeleteOutline, "Remove", tint = ZoroReadColors.TextMuted, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DiscoverScreen(
+    state: DiscoverUiState,
+    onQueryChange: (String) -> Unit,
+    onTopicChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    onLoadMore: () -> Unit,
+    onSelectBook: (CatalogBook?) -> Unit,
+    onDownloadBook: (CatalogBook) -> Unit,
+    onDiscussBook: (CatalogBook) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 52.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("Free Library", style = MaterialTheme.typography.displaySmall, color = ZoroReadColors.TextPrimary)
+            Text("Instant search • Open Library + Project Gutenberg", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("Type title or author...", color = ZoroReadColors.TextMuted) },
+                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = ZoroReadColors.Accent) },
+                trailingIcon = {
+                    if (state.query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Rounded.Close, "Clear", tint = ZoroReadColors.TextSecondary)
+                        }
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = ZoroReadColors.Accent,
+                    unfocusedBorderColor = ZoroReadColors.Border,
+                    focusedTextColor = ZoroReadColors.TextPrimary,
+                    unfocusedTextColor = ZoroReadColors.TextPrimary
+                ),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(Topics) { topic ->
+                    val selected = state.topic == topic
+                    InkSurface(
+                        shape = RoundedCornerShape(50),
+                        color = if (selected) ZoroReadColors.AccentSoft else ZoroReadColors.Card,
+                        borderColor = if (selected) ZoroReadColors.Accent else ZoroReadColors.Border,
+                        onClick = { onTopicChange(topic) }
+                    ) {
+                        Text(
+                            topic,
+                            color = if (selected) ZoroReadColors.Accent else ZoroReadColors.TextSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (state.isLoading && state.books.isEmpty()) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = ZoroReadColors.Accent)
+                }
+            }
+        }
+
+        if (state.error != null && state.books.isEmpty()) {
+            item {
+                InkSurface(shape = RoundedCornerShape(16.dp)) {
+                    Text(state.error, color = ZoroReadColors.Danger, modifier = Modifier.padding(14.dp))
+                }
+            }
+        }
+
+        items(state.books, key = { it.id }) { book ->
+            val isDownloading = state.downloadingBookId == book.id
+            val canDownload = book.bestDownloadUrl != null
+            InkSurface(shape = RoundedCornerShape(18.dp), onClick = { onSelectBook(book) }) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 54.dp, height = 78.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ZoroReadColors.CardAlt),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!book.coverUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = book.coverUrl,
+                                contentDescription = book.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = ZoroReadColors.Accent)
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(book.title, style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(book.author, style = MaterialTheme.typography.bodyMedium, color = ZoroReadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            if (canDownload) {
+                                "FREE ${book.bestFormat.name}${book.publishYear?.let { " • $it" }.orEmpty()}"
+                            } else {
+                                "Catalog entry (chat / upload PDF)${book.publishYear?.let { " • $it" }.orEmpty()}"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (canDownload) ZoroReadColors.Success else ZoroReadColors.TextMuted
+                        )
+                        if (isDownloading) {
+                            LinearProgressIndicator(
+                                progress = { state.downloadProgress },
+                                modifier = Modifier.fillMaxWidth().height(3.dp),
+                                color = ZoroReadColors.Accent
+                            )
+                        }
+                    }
+                    if (canDownload) {
+                        IconButton(onClick = { onDownloadBook(book) }, enabled = !isDownloading) {
+                            if (isDownloading) {
+                                CircularProgressIndicator(color = ZoroReadColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                            } else {
+                                Icon(Icons.Rounded.CloudDownload, "Download & Read", tint = ZoroReadColors.Accent)
+                            }
+                        }
+                    } else {
+                        IconButton(onClick = { onDiscussBook(book) }) {
+                            Icon(Icons.Rounded.Forum, "Discuss book", tint = ZoroReadColors.TextSecondary)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.isLoading && state.books.isNotEmpty()) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = ZoroReadColors.Accent, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                }
+            }
+        } else if (state.nextPage != null) {
+            item {
+                Button(
+                    onClick = onLoadMore,
+                    colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.CardAlt, contentColor = ZoroReadColors.Accent),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Load more books") }
+            }
+        }
+    }
+
+    state.selectedBook?.let { book ->
+        Dialog(onDismissRequest = { onSelectBook(null) }) {
+            InkSurface(shape = RoundedCornerShape(24.dp), color = ZoroReadColors.Card) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(book.title, style = MaterialTheme.typography.headlineSmall, color = ZoroReadColors.TextPrimary)
+                    Text(book.author, style = MaterialTheme.typography.bodyMedium, color = ZoroReadColors.Accent)
+                    val bookSummary = book.summary
+                    if (!bookSummary.isNullOrBlank()) {
+                        Text(bookSummary.take(360), style = MaterialTheme.typography.bodyMedium, color = ZoroReadColors.TextSecondary, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (book.subjects.isNotEmpty()) {
+                        Text(book.subjects.take(3).joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextMuted)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (book.bestDownloadUrl != null) {
+                            Button(
+                                onClick = { onDownloadBook(book) },
+                                colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B)),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Read Free") }
+                        }
+                        TextButton(onClick = {
+                            onSelectBook(null)
+                            onDiscussBook(book)
+                        }) {
+                            Icon(Icons.Rounded.Forum, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Open Room", color = ZoroReadColors.Accent)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RoomsScreen(
+    localRooms: List<ChatRoomEntity>,
+    publicRemoteRooms: List<ChatRoomEntity>,
+    savedArchives: List<SavedChatArchiveEntity>,
+    books: List<BookEntity>,
+    isSupabaseReady: Boolean,
+    onOpenRoom: (roomId: String, title: String) -> Unit,
+    onOpenRoomEntity: (ChatRoomEntity) -> Unit,
+    onCreateRoom: (title: String, isPrivate: Boolean, isEphemeral: Boolean, linkedBookId: String?) -> Unit,
+    onJoinByCode: (String) -> Unit,
+    onOpenArchive: (SavedChatArchiveEntity) -> Unit,
+    onDeleteArchive: (Long) -> Unit
+) {
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var inviteCodeInput by remember { mutableStateOf("") }
+    val dateFmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 52.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Book Rooms", style = MaterialTheme.typography.displaySmall, color = ZoroReadColors.TextPrimary)
+                    Text(
+                        if (isSupabaseReady) "Live via Supabase (monitored)" else "Local mode — add Supabase keys in Settings",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isSupabaseReady) ZoroReadColors.Success else ZoroReadColors.TextSecondary
+                    )
+                }
+                InkSurface(
+                    shape = RoundedCornerShape(50),
+                    color = ZoroReadColors.AccentSoft,
+                    borderColor = ZoroReadColors.Accent.copy(alpha = 0.5f),
+                    onClick = { showCreateDialog = true }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Add, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("New Room", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            // Join Private Room by invite code
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = inviteCodeInput,
+                    onValueChange = { inviteCodeInput = it.uppercase().take(8) },
+                    placeholder = { Text("Enter private invite code", color = ZoroReadColors.TextMuted) },
+                    leadingIcon = { Icon(Icons.Rounded.Key, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(18.dp)) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ZoroReadColors.Accent,
+                        unfocusedBorderColor = ZoroReadColors.Border,
+                        focusedTextColor = ZoroReadColors.TextPrimary,
+                        unfocusedTextColor = ZoroReadColors.TextPrimary
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = {
+                        if (inviteCodeInput.isNotBlank()) {
+                            onJoinByCode(inviteCodeInput)
+                            inviteCodeInput = ""
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B))
+                ) { Text("Join") }
+            }
+        }
+
+        // General lounge
+        item {
+            InkSurface(
+                shape = RoundedCornerShape(18.dp),
+                onClick = { onOpenRoom(MainViewModel.GENERAL_ROOM_ID, "General Book Lounge") }
+            ) {
+                Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Forum, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("General Book Lounge", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text("Public discussion for any book or hot take", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                    }
+                }
+            }
+        }
+
+        // Private & active hosted rooms
+        val myPrivateOrEph = localRooms.filter { (it.isPrivate || it.isEphemeral) && it.roomId != MainViewModel.GENERAL_ROOM_ID }
+        if (myPrivateOrEph.isNotEmpty()) {
+            item { Text("PRIVATE / EPHEMERAL ROOMS", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextMuted) }
+            items(myPrivateOrEph, key = { "priv_${it.roomId}" }) { r ->
+                InkSurface(shape = RoundedCornerShape(16.dp), onClick = { onOpenRoomEntity(r) }) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (r.isPrivate) Icons.Rounded.Lock else Icons.Rounded.Forum,
+                            null,
+                            tint = ZoroReadColors.Accent
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(r.title, style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                            Text(
+                                buildString {
+                                    if (r.isPrivate) append("Private")
+                                    if (r.inviteCode != null) append(" • Code: ${r.inviteCode}")
+                                    if (r.isEphemeral) append(" • Auto-deletes")
+                                }.trimStart(' ', '•'),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ZoroReadColors.Accent
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Saved Timelines & Chat Archives
+        if (savedArchives.isNotEmpty()) {
+            item { Text("SAVED CHATS & TIMELINES (${savedArchives.size})", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextMuted) }
+            items(savedArchives, key = { "arc_${it.id}" }) { arc ->
+                InkSurface(shape = RoundedCornerShape(16.dp), onClick = { onOpenArchive(arc) }) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.History, null, tint = ZoroReadColors.Accent)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(arc.roomTitle, style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                            Text(
+                                "${arc.messageCount} msgs • Saved ${dateFmt.format(Date(arc.savedAt))}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ZoroReadColors.TextSecondary
+                            )
+                        }
+                        IconButton(onClick = { onDeleteArchive(arc.id) }) {
+                            Icon(Icons.Rounded.DeleteOutline, "Delete", tint = ZoroReadColors.TextMuted)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Public rooms from Supabase
+        val remotePublic = publicRemoteRooms.filterNot { it.roomId == MainViewModel.GENERAL_ROOM_ID }
+        if (remotePublic.isNotEmpty()) {
+            item { Text("LIVE PUBLIC ROOMS", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextMuted) }
+            items(remotePublic, key = { "pub_${it.roomId}" }) { r ->
+                InkSurface(shape = RoundedCornerShape(16.dp), onClick = { onOpenRoomEntity(r) }) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Forum, null, tint = ZoroReadColors.Success)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(r.title, style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                            Text("Host: ${r.hostName}", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (books.isNotEmpty()) {
+            item { Text("YOUR BOOKS' ROOMS", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextMuted) }
+            items(books.take(6), key = { "brm_${it.id}" }) { book ->
+                InkSurface(shape = RoundedCornerShape(16.dp), onClick = { onOpenRoom(book.chatRoomId, book.title) }) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = ZoroReadColors.Accent)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(book.title, style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Tap to open discussion", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreateDialog) {
+        var title by remember { mutableStateOf("") }
+        var isPrivate by remember { mutableStateOf(true) }
+        var isEphemeral by remember { mutableStateOf(true) }
+        var linkFirstBook by remember { mutableStateOf(books.firstOrNull()?.id) }
+
+        Dialog(onDismissRequest = { showCreateDialog = false }) {
+            InkSurface(shape = RoundedCornerShape(24.dp), color = ZoroReadColors.Card) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Create Discussion Room", style = MaterialTheme.typography.headlineSmall, color = ZoroReadColors.TextPrimary)
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Room name") },
+                        placeholder = { Text("e.g., Late Night Dune Talk") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Private (invite code only)", style = MaterialTheme.typography.bodyMedium, color = ZoroReadColors.TextPrimary)
+                            Text("Hidden from public room list", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                        }
+                        Switch(checked = isPrivate, onCheckedChange = { isPrivate = it })
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Auto-destroy after reading", style = MaterialTheme.typography.bodyMedium, color = ZoroReadColors.TextPrimary)
+                            Text("Asks to save chat & timeline locally first", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                        }
+                        Switch(checked = isEphemeral, onCheckedChange = { isEphemeral = it })
+                    }
+                    if (isEphemeral && books.isNotEmpty()) {
+                        Text("Link to book (optional)", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextMuted)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(books.take(6)) { b ->
+                                val selected = linkFirstBook == b.id
+                                InkSurface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (selected) ZoroReadColors.AccentSoft else ZoroReadColors.CardAlt,
+                                    borderColor = if (selected) ZoroReadColors.Accent else ZoroReadColors.Border,
+                                    onClick = { linkFirstBook = if (selected) null else b.id }
+                                ) {
+                                    Text(
+                                        b.title.take(18),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) ZoroReadColors.Accent else ZoroReadColors.TextSecondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { showCreateDialog = false }) { Text("Cancel", color = ZoroReadColors.TextSecondary) }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                onCreateRoom(
+                                    title.ifBlank { "Private Book Chat" },
+                                    isPrivate,
+                                    isEphemeral,
+                                    if (isEphemeral) linkFirstBook else null
+                                )
+                                showCreateDialog = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B))
+                        ) { Text("Create Room") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    prefs: ReaderPrefsState,
+    blockedUsers: List<BlockedUserEntity>,
+    onNameChange: (String) -> Unit,
+    onSaveSupabase: (url: String, key: String) -> Unit,
+    onExportDriveBackup: () -> Unit,
+    onRestoreDriveBackup: () -> Unit,
+    onPushCloudBackup: () -> Unit,
+    onPullCloudBackup: (handle: String) -> Unit,
+    onReaderThemeChange: (ReaderTheme) -> Unit,
+    onUnblock: (String) -> Unit
+) {
+    var nameDraft by remember(prefs.chatDisplayName) { mutableStateOf(prefs.chatDisplayName) }
+    var urlDraft by remember(prefs.activeSupabaseUrl) { mutableStateOf(prefs.activeSupabaseUrl) }
+    var keyDraft by remember(prefs.activeSupabaseKey) { mutableStateOf(prefs.activeSupabaseKey) }
+    var restoreHandle by remember(prefs.userHandle) { mutableStateOf(prefs.userHandle) }
+    val dateFmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 52.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("Settings", style = MaterialTheme.typography.displaySmall, color = ZoroReadColors.TextPrimary)
+        }
+
+        item {
+            InkSurface(shape = RoundedCornerShape(20.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Default Reading Theme", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(ReaderTheme.entries) { rt ->
+                            val selected = prefs.readerTheme == rt
+                            InkSurface(
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) ZoroReadColors.AccentSoft else ZoroReadColors.CardAlt,
+                                borderColor = if (selected) ZoroReadColors.Accent else ZoroReadColors.Border,
+                                onClick = { onReaderThemeChange(rt) }
+                            ) {
+                                Text(
+                                    rt.label,
+                                    color = if (selected) ZoroReadColors.Accent else ZoroReadColors.TextSecondary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            InkSurface(shape = RoundedCornerShape(20.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Backup & Cloud Restore", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                    Text(
+                        if (prefs.lastBackupAt > 0L) "Last backup: ${dateFmt.format(Date(prefs.lastBackupAt))}"
+                        else "Save reading progress, bookmarks, timelines & profile to Google Drive or Supabase Cloud.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ZoroReadColors.TextSecondary
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onExportDriveBackup,
+                            colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B)),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Save to Drive", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+                        Button(
+                            onClick = onRestoreDriveBackup,
+                            colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.CardAlt, contentColor = ZoroReadColors.Accent),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Restore File", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+                    }
+                    if (prefs.isSupabaseReady) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onPushCloudBackup,
+                                colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.CardAlt, contentColor = ZoroReadColors.Success),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Sync to Cloud", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = restoreHandle,
+                                onValueChange = { restoreHandle = it },
+                                label = { Text("Restore @handle") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { onPullCloudBackup(restoreHandle) }) {
+                                Text("Pull", color = ZoroReadColors.Accent, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            InkSurface(shape = RoundedCornerShape(20.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Inbuilt Chat (Supabase)", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                    Text(
+                        if (prefs.isSupabaseReady) "Connected — rooms sync live & appear in your Supabase Dashboard"
+                        else "Local mode — paste your Supabase URL & anon key below (or hardcode in SupabaseConfig.kt for all users)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (prefs.isSupabaseReady) ZoroReadColors.Success else ZoroReadColors.TextSecondary
+                    )
+                    OutlinedTextField(
+                        value = nameDraft,
+                        onValueChange = {
+                            nameDraft = it
+                            onNameChange(it)
+                        },
+                        label = { Text("Display name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = urlDraft,
+                        onValueChange = { urlDraft = it },
+                        label = { Text("Supabase Project URL") },
+                        placeholder = { Text("https://xxxx.supabase.co") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = keyDraft,
+                        onValueChange = { keyDraft = it },
+                        label = { Text("Supabase Anon Key") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = { onSaveSupabase(urlDraft, keyDraft) },
+                        colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B))
+                    ) { Text("Save & Connect") }
+                }
+            }
+        }
+
+        if (blockedUsers.isNotEmpty()) {
+            item {
+                InkSurface(shape = RoundedCornerShape(20.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Blocked Users (${blockedUsers.size})", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        blockedUsers.forEach { u ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(u.displayName, color = ZoroReadColors.TextSecondary)
+                                Text(
+                                    "Unblock",
+                                    color = ZoroReadColors.Accent,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.clickable { onUnblock(u.usernameLower) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            InkSurface(shape = RoundedCornerShape(20.dp)) {
+                Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Info, null, tint = ZoroReadColors.Accent)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("ZoroRead v0.3.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text("Open Library + Gutenberg + Supabase Rooms • By @I914900HX", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                    }
+                }
+            }
+        }
+    }
+}

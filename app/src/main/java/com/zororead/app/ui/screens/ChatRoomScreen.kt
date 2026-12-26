@@ -1,0 +1,439 @@
+package com.zororead.app.ui.screens
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Reply
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.zororead.app.data.chat.ChatConnectionStatus
+import com.zororead.app.data.db.ChatMessageEntity
+import com.zororead.app.data.db.ChatRoomEntity
+import com.zororead.app.ui.theme.InkSurface
+import com.zororead.app.ui.theme.ZoroReadColors
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun ChatRoomScreen(
+    room: ChatRoomEntity,
+    currentUser: String,
+    messages: List<ChatMessageEntity>,
+    blockedUsersLower: Set<String>,
+    status: ChatConnectionStatus,
+    onBack: () -> Unit,
+    onSend: (text: String, isSpoiler: Boolean, replyTo: ChatMessageEntity?) -> Unit,
+    onSaveTimeline: () -> Unit,
+    onRequestDestroy: () -> Unit,
+    onReport: (ChatMessageEntity) -> Unit,
+    onBlockUser: (String) -> Unit,
+    onShowToast: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var draft by remember { mutableStateOf("") }
+    var isSpoiler by remember { mutableStateOf(false) }
+    var replyTo by remember { mutableStateOf<ChatMessageEntity?>(null) }
+    val visibleMessages = remember(messages, blockedUsersLower) {
+        messages.filterNot { !it.isSystemEvent && blockedUsersLower.contains(it.author.lowercase()) }
+    }
+    val listState = rememberLazyListState()
+    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+
+    LaunchedEffect(visibleMessages.size) {
+        if (visibleMessages.isNotEmpty()) {
+            listState.animateScrollToItem(visibleMessages.lastIndex)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ZoroReadColors.Bg)
+            .imePadding()
+    ) {
+        // Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ZoroReadColors.Card)
+                .statusBarsPadding()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = ZoroReadColors.TextPrimary)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (room.isPrivate) {
+                        Icon(Icons.Rounded.Lock, "Private", tint = ZoroReadColors.Accent, modifier = Modifier.size(14.dp))
+                    }
+                    Text(
+                        room.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ZoroReadColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                when {
+                                    status.connected -> ZoroReadColors.Success
+                                    status.isLiveMode -> ZoroReadColors.Accent
+                                    else -> ZoroReadColors.TextMuted
+                                }
+                            )
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        status.statusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ZoroReadColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            IconButton(onClick = onSaveTimeline) {
+                Icon(Icons.Rounded.BookmarkAdd, "Save Timeline", tint = ZoroReadColors.Accent, modifier = Modifier.size(20.dp))
+            }
+            IconButton(onClick = {
+                val inviteText = buildString {
+                    append("Join my ZoroRead book chat room: \"${room.title}\"")
+                    room.inviteCode?.let { append("\nPrivate invite code: $it") }
+                    if (room.isEphemeral) append("\n(Auto-deletes when the host finishes reading)")
+                }
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, inviteText)
+                }
+                context.startActivity(Intent.createChooser(share, "Share room invite"))
+            }) {
+                Icon(Icons.Rounded.Share, "Share Invite", tint = ZoroReadColors.Accent, modifier = Modifier.size(20.dp))
+            }
+            if (room.isHost && room.isEphemeral) {
+                IconButton(onClick = onRequestDestroy) {
+                    Icon(Icons.Rounded.DeleteForever, "Close & Delete Room", tint = ZoroReadColors.Danger, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+
+        // Room meta / invite code strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ZoroReadColors.CardAlt)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                buildString {
+                    append(if (room.isPrivate) "Private room" else "Public room")
+                    if (room.isEphemeral) append(" • Auto-deletes when reading ends")
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = ZoroReadColors.TextSecondary
+            )
+            room.inviteCode?.let { code ->
+                Text(
+                    "CODE: $code (tap to copy)",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = ZoroReadColors.Accent,
+                    modifier = Modifier.clickable {
+                        clipboard.setText(AnnotatedString(code))
+                        onShowToast("Copied invite code: $code")
+                    }
+                )
+            }
+        }
+
+        // Messages & timeline events
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (visibleMessages.isEmpty()) {
+                item {
+                    InkSurface(shape = RoundedCornerShape(16.dp)) {
+                        Text(
+                            "No messages in this room yet. Start discussing \"${room.title}\"!",
+                            color = ZoroReadColors.TextSecondary,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            }
+            items(visibleMessages, key = { it.id }) { msg ->
+                if (msg.isSystemEvent) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text(
+                            "${timeFmt.format(Date(msg.createdAt))} • ${msg.text}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontStyle = FontStyle.Italic,
+                            color = ZoroReadColors.TextMuted
+                        )
+                    }
+                    return@items
+                }
+
+                val isMine = msg.author.equals(currentUser, ignoreCase = true)
+                var revealed by remember(msg.id) { mutableStateOf(!msg.isSpoiler) }
+                var menuOpen by remember(msg.id) { mutableStateOf(false) }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = if (isMine) Alignment.End else Alignment.Start
+                ) {
+                    Box {
+                        InkSurface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isMine) ZoroReadColors.AccentSoft else ZoroReadColors.Card,
+                            borderColor = if (isMine) ZoroReadColors.Accent.copy(alpha = 0.45f) else ZoroReadColors.Border,
+                            onClick = {
+                                if (!revealed) revealed = true else menuOpen = true
+                            }
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = msg.author,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isMine) ZoroReadColors.Accent else Color(0xFF7CC4FA)
+                                    )
+                                    Text(
+                                        text = timeFmt.format(Date(msg.createdAt)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ZoroReadColors.TextMuted
+                                    )
+                                    if (msg.isLocalOnly) {
+                                        Text(
+                                            text = "local",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ZoroReadColors.TextMuted,
+                                            fontStyle = FontStyle.Italic
+                                        )
+                                    }
+                                }
+                                if (!msg.replyPreview.isNullOrBlank()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = msg.replyPreview,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ZoroReadColors.TextSecondary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                if (!revealed) {
+                                    Row(
+                                        modifier = Modifier
+                                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Rounded.Visibility, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Spoiler — tap to reveal", color = ZoroReadColors.Accent, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                } else {
+                                    Text(
+                                        text = msg.text,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = ZoroReadColors.TextPrimary
+                                    )
+                                }
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                            modifier = Modifier.background(ZoroReadColors.CardAlt)
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Reply", color = ZoroReadColors.TextPrimary) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Reply, null, tint = ZoroReadColors.Accent) },
+                                onClick = {
+                                    menuOpen = false
+                                    replyTo = msg
+                                }
+                            )
+                            if (!isMine) {
+                                DropdownMenuItem(
+                                    text = { Text("Report spam/abuse", color = ZoroReadColors.TextPrimary) },
+                                    leadingIcon = { Icon(Icons.Rounded.Flag, null, tint = ZoroReadColors.Accent) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onReport(msg)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Block ${msg.author}", color = ZoroReadColors.Danger) },
+                                    leadingIcon = { Icon(Icons.Rounded.Block, null, tint = ZoroReadColors.Danger) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onBlockUser(msg.author)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Composer
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ZoroReadColors.Card)
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            replyTo?.let { target ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp)
+                        .background(ZoroReadColors.CardAlt, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Replying to ${target.author}: ${target.text.take(40)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ZoroReadColors.TextSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        Icons.Rounded.Close,
+                        "Cancel reply",
+                        tint = ZoroReadColors.TextMuted,
+                        modifier = Modifier.size(16.dp).clickable { replyTo = null }
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { isSpoiler = !isSpoiler }) {
+                    Icon(
+                        if (isSpoiler) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        "Toggle spoiler tag",
+                        tint = if (isSpoiler) ZoroReadColors.Accent else ZoroReadColors.TextMuted
+                    )
+                }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = {
+                        Text(
+                            if (isSpoiler) "Write spoiler message..." else "Share your thoughts...",
+                            color = ZoroReadColors.TextMuted
+                        )
+                    },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ZoroReadColors.Accent.copy(alpha = 0.5f),
+                        unfocusedBorderColor = ZoroReadColors.Border,
+                        focusedTextColor = ZoroReadColors.TextPrimary,
+                        unfocusedTextColor = ZoroReadColors.TextPrimary
+                    ),
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(6.dp))
+                IconButton(
+                    onClick = {
+                        onSend(draft, isSpoiler, replyTo)
+                        draft = ""
+                        isSpoiler = false
+                        replyTo = null
+                    },
+                    enabled = draft.isNotBlank()
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.Send,
+                        "Send",
+                        tint = if (draft.isNotBlank()) ZoroReadColors.Accent else ZoroReadColors.TextMuted
+                    )
+                }
+            }
+        }
+    }
+}

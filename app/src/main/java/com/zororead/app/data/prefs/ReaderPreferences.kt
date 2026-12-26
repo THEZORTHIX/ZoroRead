@@ -1,0 +1,148 @@
+package com.zororead.app.data.prefs
+
+import android.content.Context
+import com.zororead.app.data.chat.SupabaseConfig
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
+
+enum class ReaderTheme(val label: String) {
+    OBSIDIAN("Night"),
+    SEPIA("Sepia"),
+    PAPER("Paper"),
+    AMOLED("AMOLED")
+}
+
+data class ReaderPrefsState(
+    val readerTheme: ReaderTheme = ReaderTheme.SEPIA,
+    val fontSizeSp: Float = 18f,
+    val lineHeightMultiplier: Float = 1.55f,
+    val useSerifFont: Boolean = true,
+    val pdfNightFilter: Boolean = false,
+    val chatDisplayName: String = "Reader",
+    val userHandle: String = "reader",
+    val userBio: String = "",
+    val isPrivateAccount: Boolean = true,
+    val lastBackupAt: Long = 0L,
+    val deviceId: String = "",
+    val supabaseUrlOverride: String = "",
+    val supabaseAnonKeyOverride: String = ""
+) {
+    val activeSupabaseUrl: String
+        get() = supabaseUrlOverride.trim().ifBlank { SupabaseConfig.SUPABASE_URL.trim() }.trimEnd('/')
+
+    val activeSupabaseKey: String
+        get() = supabaseAnonKeyOverride.trim().ifBlank { SupabaseConfig.SUPABASE_ANON_KEY.trim() }
+
+    val isSupabaseReady: Boolean
+        get() = activeSupabaseUrl.startsWith("http") && activeSupabaseKey.length > 20
+}
+
+class ReaderPreferences(context: Context) {
+    private val prefs = context.getSharedPreferences("zororead_prefs", Context.MODE_PRIVATE)
+
+    private val _state = MutableStateFlow(load())
+    val state: StateFlow<ReaderPrefsState> = _state.asStateFlow()
+
+    private fun load(): ReaderPrefsState {
+        val themeName = prefs.getString("reader_theme", ReaderTheme.SEPIA.name)
+        val theme = ReaderTheme.entries.firstOrNull { it.name == themeName } ?: ReaderTheme.SEPIA
+        val savedName = prefs.getString("chat_name", null) ?: "Reader${(100..999).random()}".also {
+            prefs.edit().putString("chat_name", it).apply()
+        }
+        val defaultHandle = savedName.lowercase().replace(Regex("[^a-z0-9_]+"), "")
+            .ifBlank { "reader" }.take(20)
+        val savedHandle = prefs.getString("user_handle", null) ?: defaultHandle.also {
+            prefs.edit().putString("user_handle", it).apply()
+        }
+        val savedDevice = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
+            prefs.edit().putString("device_id", it).apply()
+        }
+        return ReaderPrefsState(
+            readerTheme = theme,
+            fontSizeSp = prefs.getFloat("font_size_sp", 18f),
+            lineHeightMultiplier = prefs.getFloat("line_height", 1.55f),
+            useSerifFont = prefs.getBoolean("use_serif", true),
+            pdfNightFilter = prefs.getBoolean("pdf_night", false),
+            chatDisplayName = savedName,
+            userHandle = savedHandle,
+            userBio = prefs.getString("user_bio", "").orEmpty(),
+            isPrivateAccount = prefs.getBoolean("is_private_account", true),
+            lastBackupAt = prefs.getLong("last_backup_at", 0L),
+            deviceId = savedDevice,
+            supabaseUrlOverride = prefs.getString("sb_url", "").orEmpty(),
+            supabaseAnonKeyOverride = prefs.getString("sb_key", "").orEmpty()
+        )
+    }
+
+    fun setReaderTheme(theme: ReaderTheme) {
+        prefs.edit().putString("reader_theme", theme.name).apply()
+        _state.value = _state.value.copy(readerTheme = theme)
+    }
+
+    fun setFontSize(sizeSp: Float) {
+        val clamped = sizeSp.coerceIn(14f, 28f)
+        prefs.edit().putFloat("font_size_sp", clamped).apply()
+        _state.value = _state.value.copy(fontSizeSp = clamped)
+    }
+
+    fun setLineHeight(mult: Float) {
+        val clamped = mult.coerceIn(1.25f, 2.0f)
+        prefs.edit().putFloat("line_height", clamped).apply()
+        _state.value = _state.value.copy(lineHeightMultiplier = clamped)
+    }
+
+    fun setUseSerifFont(enabled: Boolean) {
+        prefs.edit().putBoolean("use_serif", enabled).apply()
+        _state.value = _state.value.copy(useSerifFont = enabled)
+    }
+
+    fun setPdfNightFilter(enabled: Boolean) {
+        prefs.edit().putBoolean("pdf_night", enabled).apply()
+        _state.value = _state.value.copy(pdfNightFilter = enabled)
+    }
+
+    fun setChatDisplayName(name: String) {
+        val clean = name.trim().take(24).ifBlank { "Reader" }
+        prefs.edit().putString("chat_name", clean).apply()
+        _state.value = _state.value.copy(chatDisplayName = clean)
+    }
+
+    fun setProfileDetails(displayName: String, handle: String, bio: String, isPrivate: Boolean) {
+        val cleanName = displayName.trim().take(24).ifBlank { "Reader" }
+        val cleanHandle = handle.trim().lowercase().removePrefix("@")
+            .replace(Regex("[^a-z0-9_]+"), "")
+            .take(24)
+            .ifBlank { "reader_${(100..999).random()}" }
+        val cleanBio = bio.trim().take(160)
+        prefs.edit()
+            .putString("chat_name", cleanName)
+            .putString("user_handle", cleanHandle)
+            .putString("user_bio", cleanBio)
+            .putBoolean("is_private_account", isPrivate)
+            .apply()
+        _state.value = _state.value.copy(
+            chatDisplayName = cleanName,
+            userHandle = cleanHandle,
+            userBio = cleanBio,
+            isPrivateAccount = isPrivate
+        )
+    }
+
+    fun setLastBackupAt(ts: Long) {
+        prefs.edit().putLong("last_backup_at", ts).apply()
+        _state.value = _state.value.copy(lastBackupAt = ts)
+    }
+
+    fun setSupabaseCredentials(url: String, anonKey: String) {
+        prefs.edit()
+            .putString("sb_url", url.trim())
+            .putString("sb_key", anonKey.trim())
+            .apply()
+        _state.value = _state.value.copy(
+            supabaseUrlOverride = url.trim(),
+            supabaseAnonKeyOverride = anonKey.trim()
+        )
+    }
+}

@@ -1,0 +1,402 @@
+package com.zororead.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.zororead.app.ui.MainViewModel
+import com.zororead.app.ui.screens.ChatRoomScreen
+import com.zororead.app.ui.screens.DiscoverScreen
+import com.zororead.app.ui.screens.EpubReaderScreen
+import com.zororead.app.ui.screens.LibraryScreen
+import com.zororead.app.ui.screens.PdfReaderScreen
+import com.zororead.app.ui.screens.RoomsScreen
+import com.zororead.app.ui.screens.SavedTimelineScreen
+import com.zororead.app.ui.screens.SettingsScreen
+import com.zororead.app.ui.screens.SocialScreen
+import com.zororead.app.ui.theme.InkSurface
+import com.zororead.app.ui.theme.ZoroReadColors
+import com.zororead.app.ui.theme.ZoroReadTheme
+
+private enum class ReadTab(val label: String, val icon: ImageVector) {
+    LIBRARY("Library", Icons.AutoMirrored.Rounded.MenuBook),
+    DISCOVER("Free", Icons.Rounded.Explore),
+    ROOMS("Rooms", Icons.Rounded.Forum),
+    SOCIAL("Social", Icons.Rounded.Group),
+    SETTINGS("Settings", Icons.Rounded.Settings)
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            ZoroReadTheme {
+                ZoroReadRoot()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
+    val prefs by vm.prefs.collectAsState()
+    val books by vm.libraryBooks.collectAsState()
+    val discover by vm.discover.collectAsState()
+    val activeBook by vm.activeBook.collectAsState()
+    val activeBookmarks by vm.activeBookmarks.collectAsState()
+    val localRooms by vm.localRooms.collectAsState()
+    val publicRemoteRooms by vm.publicRemoteRooms.collectAsState()
+    val savedArchives by vm.savedArchives.collectAsState()
+    val activeRoom by vm.activeRoom.collectAsState()
+    val activeMessages by vm.activeMessages.collectAsState()
+    val activeArchive by vm.activeArchive.collectAsState()
+    val pendingDestroyRoom by vm.pendingDestroyRoom.collectAsState()
+    val blockedUsers by vm.blockedUsers.collectAsState()
+    val chatStatus by vm.chatStatus.collectAsState()
+    val incomingRequests by vm.incomingRequests.collectAsState()
+    val followers by vm.followers.collectAsState()
+    val following by vm.following.collectAsState()
+    val readerDirectory by vm.readerDirectory.collectAsState()
+    val socialSearchQuery by vm.socialSearchQuery.collectAsState()
+    val toast by vm.toast.collectAsState()
+
+    var currentTab by remember { mutableStateOf(ReadTab.LIBRARY) }
+    val blockedLower = remember(blockedUsers) { blockedUsers.map { it.usernameLower }.toSet() }
+
+    val filePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) vm.importLocalBook(uri)
+    }
+
+    val backupSaver = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) vm.exportBackupToUri(uri)
+    }
+
+    val backupPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) vm.restoreBackupFromUri(uri)
+    }
+
+    BackHandler(enabled = activeArchive != null || activeRoom != null || activeBook != null || currentTab != ReadTab.LIBRARY) {
+        when {
+            activeArchive != null -> vm.closeArchive()
+            activeRoom != null -> vm.closeChatRoom()
+            activeBook != null -> vm.closeBook()
+            else -> currentTab = ReadTab.LIBRARY
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ZoroReadColors.Bg)
+    ) {
+        when {
+            activeArchive != null -> {
+                val arc = activeArchive!!
+                SavedTimelineScreen(
+                    archive = arc,
+                    exportText = vm.formatArchiveAsText(arc),
+                    onBack = vm::closeArchive,
+                    onDelete = { vm.deleteArchive(arc.id) }
+                )
+            }
+
+            activeRoom != null -> {
+                val room = activeRoom!!
+                ChatRoomScreen(
+                    room = room,
+                    currentUser = prefs.chatDisplayName,
+                    messages = activeMessages,
+                    blockedUsersLower = blockedLower,
+                    status = chatStatus,
+                    onBack = vm::closeChatRoom,
+                    onSend = vm::sendChatMessage,
+                    onSaveTimeline = { vm.saveRoomTimeline(room) },
+                    onRequestDestroy = { vm.requestDestroyRoom(room) },
+                    onReport = vm::reportMessage,
+                    onBlockUser = vm::blockUser,
+                    onShowToast = vm::showToast
+                )
+            }
+
+            activeBook != null -> {
+                val book = activeBook!!
+                if (book.format.equals("PDF", ignoreCase = true)) {
+                    PdfReaderScreen(
+                        book = book,
+                        nightFilter = prefs.pdfNightFilter,
+                        bookmarks = activeBookmarks,
+                        onBack = vm::closeBook,
+                        onToggleNightFilter = vm::setPdfNightFilter,
+                        onProgressChanged = { ch, pg, total -> vm.saveBookProgress(book.id, ch, pg, total) },
+                        onAddBookmark = { ch, pg, lbl, snip -> vm.addBookmark(book.id, ch, pg, lbl, snip) },
+                        onDeleteBookmark = vm::deleteBookmark,
+                        onOpenChat = { vm.openChatRoom(book.chatRoomId, book.title, bookId = book.id) }
+                    )
+                } else {
+                    EpubReaderScreen(
+                        book = book,
+                        prefs = prefs,
+                        bookmarks = activeBookmarks,
+                        onBack = vm::closeBook,
+                        onProgressChanged = { ch, pg, total -> vm.saveBookProgress(book.id, ch, pg, total) },
+                        onAddBookmark = { ch, pg, lbl, snip -> vm.addBookmark(book.id, ch, pg, lbl, snip) },
+                        onDeleteBookmark = vm::deleteBookmark,
+                        onOpenChat = { vm.openChatRoom(book.chatRoomId, book.title, bookId = book.id) },
+                        onThemeChange = vm::setReaderTheme,
+                        onFontSizeChange = vm::setFontSize,
+                        onLineHeightChange = vm::setLineHeight,
+                        onSerifToggle = vm::setUseSerifFont
+                    )
+                }
+            }
+
+            else -> {
+                when (currentTab) {
+                    ReadTab.LIBRARY -> LibraryScreen(
+                        books = books,
+                        onImportClick = {
+                            filePicker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "*/*"))
+                        },
+                        onOpenBook = vm::openBook,
+                        onOpenBookChat = { b -> vm.openChatRoom(b.chatRoomId, b.title, bookId = b.id) },
+                        onToggleFavorite = vm::toggleFavorite,
+                        onDeleteBook = vm::deleteBook,
+                        onExploreFree = { currentTab = ReadTab.DISCOVER }
+                    )
+
+                    ReadTab.DISCOVER -> DiscoverScreen(
+                        state = discover,
+                        onQueryChange = vm::onDiscoverQueryChange,
+                        onTopicChange = vm::onDiscoverTopicChange,
+                        onSearch = { vm.loadDiscover(1, append = false) },
+                        onLoadMore = { discover.nextPage?.let { vm.loadDiscover(it, append = true) } },
+                        onSelectBook = vm::selectCatalogBook,
+                        onDownloadBook = vm::downloadAndOpenCatalogBook,
+                        onDiscussBook = { b -> vm.openChatRoom(b.chatRoomId, b.title) }
+                    )
+
+                    ReadTab.ROOMS -> RoomsScreen(
+                        localRooms = localRooms,
+                        publicRemoteRooms = publicRemoteRooms,
+                        savedArchives = savedArchives,
+                        books = books,
+                        isSupabaseReady = prefs.isSupabaseReady,
+                        onOpenRoom = { id, title -> vm.openChatRoom(id, title) },
+                        onOpenRoomEntity = vm::openRoomEntity,
+                        onCreateRoom = vm::createAndOpenRoom,
+                        onJoinByCode = vm::joinRoomByCode,
+                        onOpenArchive = vm::openArchive,
+                        onDeleteArchive = vm::deleteArchive
+                    )
+
+                    ReadTab.SOCIAL -> {
+                        val latest = books.firstOrNull { it.lastOpenedAt > 0L }
+                        SocialScreen(
+                            prefs = prefs,
+                            booksCount = books.size,
+                            currentlyReadingTitle = latest?.title,
+                            currentlyReadingPct = latest?.progressPercent ?: 0,
+                            incomingRequests = incomingRequests,
+                            followers = followers,
+                            following = following,
+                            directory = readerDirectory,
+                            searchQuery = socialSearchQuery,
+                            onSearchChange = vm::onSocialSearchChange,
+                            onRefresh = vm::refreshSocial,
+                            onSaveProfile = vm::saveMyProfile,
+                            onAcceptRequest = vm::acceptFollowRequest,
+                            onDeclineRequest = vm::removeFollow,
+                            onFollowTarget = vm::followTarget,
+                            onUnfollowTarget = vm::removeFollow
+                        )
+                    }
+
+                    ReadTab.SETTINGS -> SettingsScreen(
+                        prefs = prefs,
+                        blockedUsers = blockedUsers,
+                        onNameChange = vm::setChatDisplayName,
+                        onSaveSupabase = vm::setSupabaseCredentials,
+                        onExportDriveBackup = { backupSaver.launch("ZoroRead-backup.json") },
+                        onRestoreDriveBackup = { backupPicker.launch(arrayOf("application/json", "*/*")) },
+                        onPushCloudBackup = vm::pushCloudBackup,
+                        onPullCloudBackup = vm::pullCloudBackupByHandle,
+                        onReaderThemeChange = vm::setReaderTheme,
+                        onUnblock = vm::unblockUser
+                    )
+                }
+
+                // Bottom floating pill navigation bar
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
+                    InkSurface(
+                        shape = RoundedCornerShape(30.dp),
+                        color = ZoroReadColors.Card.copy(alpha = 0.96f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ReadTab.entries.forEach { tab ->
+                                val selected = currentTab == tab
+                                Column(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(if (selected) ZoroReadColors.AccentSoft else Color.Transparent)
+                                        .clickable {
+                                            currentTab = tab
+                                            if (tab == ReadTab.SOCIAL) vm.refreshSocial()
+                                        }
+                                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box {
+                                        Icon(
+                                            tab.icon,
+                                            contentDescription = tab.label,
+                                            tint = if (selected) ZoroReadColors.Accent else ZoroReadColors.TextMuted,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                        if (tab == ReadTab.SOCIAL && incomingRequests.isNotEmpty()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(8.dp)
+                                                    .align(Alignment.TopEnd)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(ZoroReadColors.Danger)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        tab.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) ZoroReadColors.Accent else ZoroReadColors.TextMuted
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Ephemeral auto-destroy confirmation dialog (save chat & timeline locally first!)
+        pendingDestroyRoom?.let { room ->
+            AlertDialog(
+                onDismissRequest = vm::cancelPendingDestroy,
+                containerColor = ZoroReadColors.Card,
+                title = {
+                    Text("Close ephemeral room?", color = ZoroReadColors.TextPrimary)
+                },
+                text = {
+                    Text(
+                        "\"${room.title}\" is set to auto-delete when you finish reading. Would you like to save the chat and timeline locally on your device before destroying the room?",
+                        color = ZoroReadColors.TextSecondary
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { vm.confirmDestroyRoom(saveLocallyFirst = true) },
+                        colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B))
+                    ) { Text("Save & Close") }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = vm::cancelPendingDestroy) {
+                            Text("Keep Open", color = ZoroReadColors.TextSecondary)
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        TextButton(onClick = { vm.confirmDestroyRoom(saveLocallyFirst = false) }) {
+                            Text("Delete", color = ZoroReadColors.Danger)
+                        }
+                    }
+                }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = toast != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 56.dp, start = 20.dp, end = 20.dp)
+        ) {
+            toast?.let { msg ->
+                InkSurface(
+                    shape = RoundedCornerShape(50),
+                    color = ZoroReadColors.CardAlt,
+                    borderColor = ZoroReadColors.Accent.copy(alpha = 0.6f)
+                ) {
+                    Text(
+                        msg,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ZoroReadColors.TextPrimary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                }
+            }
+        }
+    }
+}
