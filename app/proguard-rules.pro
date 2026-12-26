@@ -1,3 +1,9 @@
--keepattributes *Annotation*
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
 -keep class kotlinx.serialization.** { *; }
 -keep class com.zororead.catalog.** { *; }
+-keep class com.zororead.app.data.** { *; }
+-keep class com.zororead.app.ui.ArchivedChatLine { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn io.ktor.**
+-dontwarn org.slf4j.**

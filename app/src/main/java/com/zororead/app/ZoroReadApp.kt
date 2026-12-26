@@ -2,10 +2,12 @@ package com.zororead.app
 
 import android.app.Application
 import androidx.room.Room
+import com.zororead.app.data.auth.SupabaseAuthClient
 import com.zororead.app.data.chat.SupabaseChatClient
 import com.zororead.app.data.db.ZoroReadDatabase
 import com.zororead.app.data.prefs.ReaderPreferences
 import com.zororead.app.data.social.SupabaseSocialClient
+import com.zororead.app.data.update.AppUpdateChecker
 import com.zororead.catalog.GutendexClient
 import com.zororead.catalog.OpenLibraryClient
 
@@ -22,6 +24,10 @@ class ZoroReadApp : Application() {
         private set
     lateinit var social: SupabaseSocialClient
         private set
+    lateinit var auth: SupabaseAuthClient
+        private set
+    lateinit var updateChecker: AppUpdateChecker
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -36,5 +42,7 @@ class ZoroReadApp : Application() {
         openLibrary = OpenLibraryClient()
         supabase = SupabaseChatClient()
         social = SupabaseSocialClient()
+        auth = SupabaseAuthClient(this)
+        updateChecker = AppUpdateChecker()
     }
 }

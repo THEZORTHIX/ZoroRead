@@ -702,8 +702,14 @@ fun RoomsScreen(
 fun SettingsScreen(
     prefs: ReaderPrefsState,
     blockedUsers: List<BlockedUserEntity>,
+    isSignedIn: Boolean,
+    signedInEmail: String?,
+    updateStatusText: String,
+    isCheckingUpdate: Boolean,
     onNameChange: (String) -> Unit,
-    onSaveSupabase: (url: String, key: String) -> Unit,
+    onOpenAuth: () -> Unit,
+    onSignOut: () -> Unit,
+    onCheckUpdates: () -> Unit,
     onExportDriveBackup: () -> Unit,
     onRestoreDriveBackup: () -> Unit,
     onPushCloudBackup: () -> Unit,
@@ -712,8 +718,6 @@ fun SettingsScreen(
     onUnblock: (String) -> Unit
 ) {
     var nameDraft by remember(prefs.chatDisplayName) { mutableStateOf(prefs.chatDisplayName) }
-    var urlDraft by remember(prefs.activeSupabaseUrl) { mutableStateOf(prefs.activeSupabaseUrl) }
-    var keyDraft by remember(prefs.activeSupabaseKey) { mutableStateOf(prefs.activeSupabaseKey) }
     var restoreHandle by remember(prefs.userHandle) { mutableStateOf(prefs.userHandle) }
     val dateFmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
 
@@ -802,12 +806,12 @@ fun SettingsScreen(
         item {
             InkSurface(shape = RoundedCornerShape(20.dp)) {
                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Inbuilt Chat (Supabase)", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                    Text("Account & Sync", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
                     Text(
-                        if (prefs.isSupabaseReady) "Connected — rooms sync live & appear in your Supabase Dashboard"
-                        else "Local mode — paste your Supabase URL & anon key below (or hardcode in SupabaseConfig.kt for all users)",
+                        if (isSignedIn) "Signed in as ${signedInEmail ?: "Reader"} • ZoroRead Cloud active"
+                        else "Optional — sign in to protect your profile, follow requests & private cloud backups.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (prefs.isSupabaseReady) ZoroReadColors.Success else ZoroReadColors.TextSecondary
+                        color = if (isSignedIn) ZoroReadColors.Success else ZoroReadColors.TextSecondary
                     )
                     OutlinedTextField(
                         value = nameDraft,
@@ -819,25 +823,48 @@ fun SettingsScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = urlDraft,
-                        onValueChange = { urlDraft = it },
-                        label = { Text("Supabase Project URL") },
-                        placeholder = { Text("https://xxxx.supabase.co") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    if (isSignedIn) {
+                        TextButton(onClick = onSignOut) {
+                            Text("Sign Out", color = ZoroReadColors.Danger, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        Button(
+                            onClick = onOpenAuth,
+                            colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B))
+                        ) { Text("Sign In / Create Account") }
+                    }
+                }
+            }
+        }
+
+        item {
+            InkSurface(shape = RoundedCornerShape(20.dp), onClick = onCheckUpdates) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.CloudDownload, null, tint = ZoroReadColors.Accent)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Check for Updates", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text(updateStatusText, style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                    }
+                    if (isCheckingUpdate) {
+                        CircularProgressIndicator(color = ZoroReadColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+
+        item {
+            InkSurface(shape = RoundedCornerShape(20.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Privacy Note", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                    Text(
+                        "Books you upload stay offline on your device. Chat room messages, profiles, follow requests, and optional cloud backups are stored in Supabase so rooms sync across users and spam can be moderated.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ZoroReadColors.TextSecondary
                     )
-                    OutlinedTextField(
-                        value = keyDraft,
-                        onValueChange = { keyDraft = it },
-                        label = { Text("Supabase Anon Key") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(
-                        onClick = { onSaveSupabase(urlDraft, keyDraft) },
-                        colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B))
-                    ) { Text("Save & Connect") }
                 }
             }
         }
@@ -873,7 +900,7 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.Info, null, tint = ZoroReadColors.Accent)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("ZoroRead v0.3.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text("ZoroRead v0.4.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
                         Text("Open Library + Gutenberg + Supabase Rooms • By @I914900HX", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                     }
                 }

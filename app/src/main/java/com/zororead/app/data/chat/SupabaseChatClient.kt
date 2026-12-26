@@ -241,6 +241,17 @@ class SupabaseChatClient {
         }.getOrDefault(false)
     }
 
+    suspend fun isBanned(baseUrl: String, anonKey: String, deviceId: String): Boolean {
+        val enc = URLEncoder.encode(deviceId, "UTF-8")
+        return runCatching {
+            val resp = client.get("$baseUrl/rest/v1/banned_users?device_id=eq.$enc&select=device_id&limit=1") {
+                supabaseAuth(anonKey)
+            }
+            if (resp.status.value !in 200..299) false
+            else resp.bodyAsText().contains(deviceId)
+        }.getOrDefault(false)
+    }
+
     suspend fun reportMessage(baseUrl: String, anonKey: String, roomId: String, messageId: String, reason: String, reporter: String): Boolean {
         return runCatching {
             val row = SbReportRow(roomId = roomId, messageId = messageId, reason = reason, reporter = reporter)

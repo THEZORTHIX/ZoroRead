@@ -1,5 +1,7 @@
 package com.zororead.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -48,9 +50,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zororead.app.ui.MainViewModel
+import com.zororead.app.ui.components.AuthDialog
+import com.zororead.app.ui.components.UpdateAvailableDialog
 import com.zororead.app.ui.screens.ChatRoomScreen
 import com.zororead.app.ui.screens.DiscoverScreen
 import com.zororead.app.ui.screens.EpubReaderScreen
@@ -105,9 +110,21 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
     val following by vm.following.collectAsState()
     val readerDirectory by vm.readerDirectory.collectAsState()
     val socialSearchQuery by vm.socialSearchQuery.collectAsState()
+    val authSession by vm.authSession.collectAsState()
+    val isAuthBusy by vm.isAuthBusy.collectAsState()
+    val authError by vm.authError.collectAsState()
+    val availableUpdate by vm.availableUpdate.collectAsState()
+    val isCheckingUpdate by vm.isCheckingUpdate.collectAsState()
+    val updateStatusText by vm.updateStatusText.collectAsState()
+    val isDownloadingUpdate by vm.isDownloadingUpdate.collectAsState()
+    val updateDownloadProgress by vm.updateDownloadProgress.collectAsState()
+    val downloadedUpdateApk by vm.downloadedUpdateApk.collectAsState()
+    val updateDownloadError by vm.updateDownloadError.collectAsState()
     val toast by vm.toast.collectAsState()
+    val context = LocalContext.current
 
     var currentTab by remember { mutableStateOf(ReadTab.LIBRARY) }
+    var showAuthDialog by remember { mutableStateOf(false) }
     val blockedLower = remember(blockedUsers) { blockedUsers.map { it.usernameLower }.toSet() }
 
     val filePicker = rememberLauncherForActivityResult(
@@ -267,8 +284,17 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                     ReadTab.SETTINGS -> SettingsScreen(
                         prefs = prefs,
                         blockedUsers = blockedUsers,
+                        isSignedIn = authSession.isSignedIn,
+                        signedInEmail = authSession.email,
+                        updateStatusText = updateStatusText,
+                        isCheckingUpdate = isCheckingUpdate,
                         onNameChange = vm::setChatDisplayName,
-                        onSaveSupabase = vm::setSupabaseCredentials,
+                        onOpenAuth = {
+                            vm.clearAuthError()
+                            showAuthDialog = true
+                        },
+                        onSignOut = vm::signOut,
+                        onCheckUpdates = { vm.checkForUpdates(manual = true) },
                         onExportDriveBackup = { backupSaver.launch("ZoroRead-backup.json") },
                         onRestoreDriveBackup = { backupPicker.launch(arrayOf("application/json", "*/*")) },
                         onPushCloudBackup = vm::pushCloudBackup,
@@ -372,6 +398,37 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         }
                     }
                 }
+            )
+        }
+
+        if (showAuthDialog) {
+            AuthDialog(
+                isBusy = isAuthBusy,
+                errorText = authError,
+                onSignIn = { em, pw -> vm.signInWithEmail(em, pw) { showAuthDialog = false } },
+                onSignUp = { em, pw -> vm.signUpWithEmail(em, pw) { showAuthDialog = false } },
+                onDismiss = {
+                    vm.clearAuthError()
+                    showAuthDialog = false
+                }
+            )
+        }
+
+        availableUpdate?.let { info ->
+            UpdateAvailableDialog(
+                info = info,
+                isDownloading = isDownloadingUpdate,
+                downloadProgress = updateDownloadProgress,
+                downloadedApk = downloadedUpdateApk,
+                downloadError = updateDownloadError,
+                onStartDownload = vm::startUpdateDownload,
+                onInstallApk = vm::installUpdateApk,
+                onOpenInBrowser = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl)))
+                    }
+                },
+                onDismiss = vm::dismissUpdateDialog
             )
         }
 

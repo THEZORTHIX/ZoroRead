@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.zororead.app.ZoroReadApp
+import com.zororead.app.data.auth.AuthSessionState
 import com.zororead.app.data.backup.BackupManager
 import com.zororead.app.data.books.BookDownloadManager
 import com.zororead.app.data.books.LocalBookImporter
@@ -21,6 +22,10 @@ import com.zororead.app.data.prefs.ReaderTheme
 import com.zororead.app.data.social.CloudBackupRow
 import com.zororead.app.data.social.FollowRow
 import com.zororead.app.data.social.UserProfileRow
+import com.zororead.app.data.update.ApkUpdateInstaller
+import com.zororead.app.data.update.AppUpdateChecker
+import com.zororead.app.data.update.UpdateCheckResult
+import com.zororead.app.data.update.UpdateInfo
 import com.zororead.catalog.CatalogBook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,6 +83,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val chatStatus: StateFlow<ChatConnectionStatus> = app.supabase.status
+    val authSession: StateFlow<AuthSessionState> = app.auth.session
+
+    private val _isAuthBusy = MutableStateFlow(false)
+    val isAuthBusy: StateFlow<Boolean> = _isAuthBusy.asStateFlow()
+    private val _authError = MutableStateFlow<String?>(null)
+    val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _availableUpdate = MutableStateFlow<UpdateInfo?>(null)
+    val availableUpdate: StateFlow<UpdateInfo?> = _availableUpdate.asStateFlow()
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+    private val _updateStatusText = MutableStateFlow("ZoroRead v${AppUpdateChecker.CURRENT_VERSION} • Tap to check GitHub")
+    val updateStatusText: StateFlow<String> = _updateStatusText.asStateFlow()
+    private val _isDownloadingUpdate = MutableStateFlow(false)
+    val isDownloadingUpdate: StateFlow<Boolean> = _isDownloadingUpdate.asStateFlow()
+    private val _updateDownloadProgress = MutableStateFlow(0f)
+    val updateDownloadProgress: StateFlow<Float> = _updateDownloadProgress.asStateFlow()
+    private val _downloadedUpdateApk = MutableStateFlow<File?>(null)
+    val downloadedUpdateApk: StateFlow<File?> = _downloadedUpdateApk.asStateFlow()
+    private val _updateDownloadError = MutableStateFlow<String?>(null)
+    val updateDownloadError: StateFlow<String?> = _updateDownloadError.asStateFlow()
 
     private val _discover = MutableStateFlow(DiscoverUiState())
     val discover: StateFlow<DiscoverUiState> = _discover.asStateFlow()
@@ -134,6 +160,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshPublicRooms()
         syncMyProfile()
         refreshSocial()
+        checkForUpdates(manual = false)
     }
 
     private fun seedDefaultRoomsIfEmpty() {
@@ -713,6 +740,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             dao.upsertMessage(msg)
             if (p.isSupabaseReady) {
                 val res = withContext(Dispatchers.IO) {
+                    val banned = app.supabase.isBanned(p.activeSupabaseUrl, p.activeSupabaseKey, p.deviceId)
+                    if (banned) {
+                        return@withContext Result.failure<Unit>(IllegalStateException("This device has been restricted from posting."))
+                    }
                     app.supabase.upsertRoom(p.activeSupabaseUrl, p.activeSupabaseKey, room)
                     app.supabase.sendMessage(p.activeSupabaseUrl, p.activeSupabaseKey, msg)
                 }
@@ -774,6 +805,115 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshPublicRooms()
         syncMyProfile()
         refreshSocial()
+    }
+
+    // ---- Supabase Auth ----
+    fun clearAuthError() {
+        _authError.value = null
+    }
+
+    fun signInWithEmail(email: String, password: String, onSuccess: () -> Unit) {
+        val p = app.prefs.state.value
+        viewModelScope.launch {
+            _isAuthBusy.value = true
+            _authError.value = null
+            val res = withContext(Dispatchers.IO) {
+                app.auth.signIn(p.activeSupabaseUrl, p.activeSupabaseKey, email, password)
+            }
+            _isAuthBusy.value = false
+            res.onSuccess {
+                showToast("Signed in as $email")
+                syncMyProfile()
+                refreshSocial()
+                onSuccess()
+            }.onFailure { err ->
+                _authError.value = err.message ?: "Sign in failed"
+            }
+        }
+    }
+
+    fun signUpWithEmail(email: String, password: String, onSuccess: () -> Unit) {
+        val p = app.prefs.state.value
+        viewModelScope.launch {
+            _isAuthBusy.value = true
+            _authError.value = null
+            val res = withContext(Dispatchers.IO) {
+                app.auth.signUp(p.activeSupabaseUrl, p.activeSupabaseKey, email, password)
+            }
+            _isAuthBusy.value = false
+            res.onSuccess { msg ->
+                showToast(msg)
+                if (app.auth.session.value.isSignedIn) {
+                    syncMyProfile()
+                    refreshSocial()
+                    onSuccess()
+                }
+            }.onFailure { err ->
+                _authError.value = err.message ?: "Sign up failed"
+            }
+        }
+    }
+
+    fun signOut() {
+        app.auth.signOut()
+        showToast("Signed out")
+    }
+
+    // ---- In-App Updater (GitHub Releases) ----
+    fun checkForUpdates(manual: Boolean = true) {
+        if (_isCheckingUpdate.value) return
+        viewModelScope.launch {
+            _isCheckingUpdate.value = true
+            _updateStatusText.value = "Checking GitHub for updates..."
+            val result = withContext(Dispatchers.IO) {
+                app.updateChecker.checkForUpdate()
+            }
+            _isCheckingUpdate.value = false
+            when (result) {
+                is UpdateCheckResult.Available -> {
+                    _updateStatusText.value = "Update available: ${result.info.latestVersion}"
+                    _downloadedUpdateApk.value = null
+                    _updateDownloadError.value = null
+                    _updateDownloadProgress.value = 0f
+                    _availableUpdate.value = result.info
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    _updateStatusText.value = "You're up to date (v${result.currentVersion})"
+                }
+                is UpdateCheckResult.Error -> {
+                    _updateStatusText.value = if (manual) "Couldn't check: ${result.message}"
+                    else "ZoroRead v${AppUpdateChecker.CURRENT_VERSION} • Tap to check GitHub"
+                }
+            }
+        }
+    }
+
+    fun startUpdateDownload() {
+        val info = _availableUpdate.value ?: return
+        if (_isDownloadingUpdate.value) return
+        viewModelScope.launch {
+            _isDownloadingUpdate.value = true
+            _updateDownloadError.value = null
+            _updateDownloadProgress.value = 0f
+            val res = ApkUpdateInstaller.downloadApk(app, info.downloadUrl) { prog ->
+                _updateDownloadProgress.value = prog
+            }
+            _isDownloadingUpdate.value = false
+            res.onSuccess { file ->
+                _downloadedUpdateApk.value = file
+                ApkUpdateInstaller.launchInstaller(app, file)
+            }.onFailure { err ->
+                _updateDownloadError.value = err.message ?: "Download failed"
+            }
+        }
+    }
+
+    fun installUpdateApk(file: File) {
+        ApkUpdateInstaller.launchInstaller(app, file)
+    }
+
+    fun dismissUpdateDialog() {
+        _availableUpdate.value = null
     }
 
     // ---- Social Profiles, Follow Requests & Instagram-style Graph ----
