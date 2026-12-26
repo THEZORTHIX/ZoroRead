@@ -53,6 +53,7 @@ import androidx.compose.ui.window.Dialog
 import com.zororead.app.data.prefs.ReaderPrefsState
 import com.zororead.app.data.social.FollowRow
 import com.zororead.app.data.social.UserProfileRow
+import com.zororead.app.data.stats.ReadingStatsState
 import com.zororead.app.ui.theme.InkSurface
 import com.zororead.app.ui.theme.ZoroReadColors
 
@@ -62,6 +63,7 @@ fun SocialScreen(
     booksCount: Int,
     currentlyReadingTitle: String?,
     currentlyReadingPct: Int,
+    readingStats: ReadingStatsState = ReadingStatsState(),
     incomingRequests: List<FollowRow>,
     followers: List<FollowRow>,
     following: List<FollowRow>,
@@ -194,6 +196,18 @@ fun SocialScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ZoroReadColors.CardAlt, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Streak: ${readingStats.streakDays}d", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent, fontWeight = FontWeight.Bold)
+                        Text("Today: ${readingStats.todayMinutes}m", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                        Text("Total: ${readingStats.totalMinutes}m", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                        Text("${readingStats.totalPagesRead} pages", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                     }
                 }
             }

@@ -41,6 +41,19 @@ data class BookmarkEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "highlights")
+data class HighlightEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bookId: String,
+    val chapterIndex: Int = 0,
+    val paragraphIndex: Int = 0,
+    val chapterTitle: String = "",
+    val quoteText: String,
+    val note: String? = null,
+    val colorKey: String = "AMBER", // AMBER, MINT, ROSE, BLUE
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "chat_rooms")
 data class ChatRoomEntity(
     @PrimaryKey val roomId: String,
@@ -155,6 +168,16 @@ interface BookDao {
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC")
     fun observeBookmarks(bookId: String): Flow<List<BookmarkEntity>>
 
+    // Highlights & Notes
+    @Insert
+    suspend fun insertHighlight(highlight: HighlightEntity): Long
+
+    @Query("DELETE FROM highlights WHERE id = :id")
+    suspend fun deleteHighlight(id: Long)
+
+    @Query("SELECT * FROM highlights WHERE bookId = :bookId ORDER BY createdAt DESC")
+    fun observeHighlights(bookId: String): Flow<List<HighlightEntity>>
+
     // Rooms
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRoom(room: ChatRoomEntity)
@@ -225,12 +248,13 @@ interface BookDao {
     entities = [
         BookEntity::class,
         BookmarkEntity::class,
+        HighlightEntity::class,
         ChatRoomEntity::class,
         ChatMessageEntity::class,
         SavedChatArchiveEntity::class,
         BlockedUserEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class ZoroReadDatabase : RoomDatabase() {

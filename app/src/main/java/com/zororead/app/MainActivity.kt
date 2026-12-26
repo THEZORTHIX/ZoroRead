@@ -101,6 +101,8 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
     val discover by vm.discover.collectAsState()
     val activeBook by vm.activeBook.collectAsState()
     val activeBookmarks by vm.activeBookmarks.collectAsState()
+    val activeHighlights by vm.activeHighlights.collectAsState()
+    val readingStats by vm.readingStats.collectAsState()
     val localRooms by vm.localRooms.collectAsState()
     val publicRemoteRooms by vm.publicRemoteRooms.collectAsState()
     val savedArchives by vm.savedArchives.collectAsState()
@@ -218,10 +220,17 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         book = book,
                         prefs = prefs,
                         bookmarks = activeBookmarks,
+                        highlights = activeHighlights,
                         onBack = vm::closeBook,
                         onProgressChanged = { ch, pg, total -> vm.saveBookProgress(book.id, ch, pg, total) },
                         onAddBookmark = { ch, pg, lbl, snip -> vm.addBookmark(book.id, ch, pg, lbl, snip) },
                         onDeleteBookmark = vm::deleteBookmark,
+                        onAddHighlight = { ch, pIdx, chTitle, quote, note, color ->
+                            vm.addHighlight(book.id, ch, pIdx, chTitle, quote, note, color)
+                        },
+                        onDeleteHighlight = vm::deleteHighlight,
+                        onShareQuoteToChat = { quote, note -> vm.shareQuoteToBookChat(book, quote, note) },
+                        onRecordReadingSeconds = vm::recordReadingSeconds,
                         onOpenChat = { vm.openChatRoom(book.chatRoomId, book.title, bookId = book.id) },
                         onThemeChange = vm::setReaderTheme,
                         onFontSizeChange = vm::setFontSize,
@@ -235,6 +244,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                 when (currentTab) {
                     ReadTab.LIBRARY -> LibraryScreen(
                         books = books,
+                        readingStats = readingStats,
                         onImportClick = {
                             filePicker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "*/*"))
                         },
@@ -277,6 +287,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                             booksCount = books.size,
                             currentlyReadingTitle = latest?.title,
                             currentlyReadingPct = latest?.progressPercent ?: 0,
+                            readingStats = readingStats,
                             incomingRequests = incomingRequests,
                             followers = followers,
                             following = following,

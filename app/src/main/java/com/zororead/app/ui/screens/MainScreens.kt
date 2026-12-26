@@ -69,6 +69,7 @@ import com.zororead.app.data.db.ChatRoomEntity
 import com.zororead.app.data.db.SavedChatArchiveEntity
 import com.zororead.app.data.prefs.ReaderPrefsState
 import com.zororead.app.data.prefs.ReaderTheme
+import com.zororead.app.data.stats.ReadingStatsState
 import com.zororead.app.ui.DiscoverUiState
 import com.zororead.app.ui.MainViewModel
 import com.zororead.app.ui.theme.InkSurface
@@ -84,6 +85,7 @@ private val Topics = listOf("All", "Fiction", "Fantasy", "Sci-Fi", "Mystery", "R
 @Composable
 fun LibraryScreen(
     books: List<BookEntity>,
+    readingStats: ReadingStatsState = ReadingStatsState(),
     onImportClick: () -> Unit,
     onOpenBook: (BookEntity) -> Unit,
     onOpenBookChat: (BookEntity) -> Unit,
@@ -119,6 +121,32 @@ fun LibraryScreen(
                         Icon(Icons.Rounded.UploadFile, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Upload PDF/EPUB", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            if (readingStats.streakDays > 0 || readingStats.totalMinutes > 0 || readingStats.totalPagesRead > 0) {
+                Spacer(Modifier.height(10.dp))
+                InkSurface(shape = RoundedCornerShape(16.dp), color = ZoroReadColors.Card) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${readingStats.streakDays}d", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.Accent, fontWeight = FontWeight.Bold)
+                            Text("Streak", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextMuted)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${readingStats.todayMinutes}m", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary, fontWeight = FontWeight.Bold)
+                            Text("Today", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextMuted)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${readingStats.totalMinutes}m", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary, fontWeight = FontWeight.Bold)
+                            Text("Total Read", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextMuted)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${readingStats.totalPagesRead}", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary, fontWeight = FontWeight.Bold)
+                            Text("Pages", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextMuted)
+                        }
                     }
                 }
             }
@@ -914,7 +942,7 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.Info, null, tint = ZoroReadColors.Accent)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("ZoroRead v0.5.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text("ZoroRead v0.6.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
                         Text("Open Library + Gutenberg + Supabase Rooms • By @I914900HX", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                     }
                 }

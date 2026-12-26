@@ -7,6 +7,7 @@ import com.zororead.app.data.chat.SupabaseChatClient
 import com.zororead.app.data.db.ZoroReadDatabase
 import com.zororead.app.data.prefs.ReaderPreferences
 import com.zororead.app.data.social.SupabaseSocialClient
+import com.zororead.app.data.stats.ReadingStatsStore
 import com.zororead.app.data.update.AppUpdateChecker
 import com.zororead.catalog.GutendexClient
 import com.zororead.catalog.OpenLibraryClient
@@ -28,6 +29,8 @@ class ZoroReadApp : Application() {
         private set
     lateinit var updateChecker: AppUpdateChecker
         private set
+    lateinit var readingStats: ReadingStatsStore
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -44,5 +47,6 @@ class ZoroReadApp : Application() {
         social = SupabaseSocialClient()
         auth = SupabaseAuthClient(this)
         updateChecker = AppUpdateChecker()
+        readingStats = ReadingStatsStore(this)
     }
 }

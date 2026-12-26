@@ -17,6 +17,7 @@ import com.zororead.app.data.db.BookmarkEntity
 import com.zororead.app.data.db.ChatMessageEntity
 import com.zororead.app.data.db.ChatRoomEntity
 import com.zororead.app.data.db.ChatRoomSummary
+import com.zororead.app.data.db.HighlightEntity
 import com.zororead.app.data.db.SavedChatArchiveEntity
 import com.zororead.app.data.prefs.PdfColorMode
 import com.zororead.app.data.prefs.PdfLayoutMode
@@ -25,6 +26,7 @@ import com.zororead.app.data.prefs.ReaderTheme
 import com.zororead.app.data.social.CloudBackupRow
 import com.zororead.app.data.social.FollowRow
 import com.zororead.app.data.social.UserProfileRow
+import com.zororead.app.data.stats.ReadingStatsState
 import com.zororead.app.data.update.ApkUpdateInstaller
 import com.zororead.app.data.update.AppUpdateChecker
 import com.zororead.app.data.update.UpdateCheckResult
@@ -87,6 +89,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val chatStatus: StateFlow<ChatConnectionStatus> = app.supabase.status
     val authSession: StateFlow<AuthSessionState> = app.auth.session
+    val readingStats: StateFlow<ReadingStatsState> = app.readingStats.state
 
     private val _isAuthBusy = MutableStateFlow(false)
     val isAuthBusy: StateFlow<Boolean> = _isAuthBusy.asStateFlow()
@@ -116,6 +119,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _activeBookmarks = MutableStateFlow<List<BookmarkEntity>>(emptyList())
     val activeBookmarks: StateFlow<List<BookmarkEntity>> = _activeBookmarks.asStateFlow()
+
+    private val _activeHighlights = MutableStateFlow<List<HighlightEntity>>(emptyList())
+    val activeHighlights: StateFlow<List<HighlightEntity>> = _activeHighlights.asStateFlow()
 
     private val _activeRoom = MutableStateFlow<ChatRoomEntity?>(null)
     val activeRoom: StateFlow<ChatRoomEntity?> = _activeRoom.asStateFlow()
@@ -155,6 +161,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var discoverSearchJob: Job? = null
     private var bookmarksJob: Job? = null
+    private var highlightsJob: Job? = null
     private var roomMessagesJob: Job? = null
     private var roomPollJob: Job? = null
     private val topicCache = mutableMapOf<String, List<CatalogBook>>()
@@ -362,9 +369,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openBook(book: BookEntity) {
         _activeBook.value = book
         bookmarksJob?.cancel()
+        highlightsJob?.cancel()
         bookmarksJob = viewModelScope.launch {
             dao.observeBookmarks(book.id).collect { list ->
                 _activeBookmarks.value = list
+            }
+        }
+        highlightsJob = viewModelScope.launch {
+            dao.observeHighlights(book.id).collect { list ->
+                _activeHighlights.value = list
             }
         }
         viewModelScope.launch {
@@ -381,6 +394,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun closeBook() {
         val current = _activeBook.value
         bookmarksJob?.cancel()
+        highlightsJob?.cancel()
         _activeBook.value = null
         if (current != null) {
             viewModelScope.launch {
@@ -392,9 +406,61 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun recordReadingSeconds(seconds: Int) {
+        app.readingStats.recordReadingSeconds(seconds)
+    }
+
+    fun addHighlight(
+        bookId: String,
+        chapterIndex: Int,
+        paragraphIndex: Int,
+        chapterTitle: String,
+        quoteText: String,
+        note: String?,
+        colorKey: String
+    ) {
+        viewModelScope.launch {
+            dao.insertHighlight(
+                HighlightEntity(
+                    bookId = bookId,
+                    chapterIndex = chapterIndex,
+                    paragraphIndex = paragraphIndex,
+                    chapterTitle = chapterTitle,
+                    quoteText = quoteText,
+                    note = note,
+                    colorKey = colorKey
+                )
+            )
+            showToast("Quote highlighted!")
+        }
+    }
+
+    fun deleteHighlight(id: Long) {
+        viewModelScope.launch {
+            dao.deleteHighlight(id)
+        }
+    }
+
+    fun shareQuoteToBookChat(book: BookEntity, quote: String, note: String?) {
+        val formatted = buildString {
+            append("\"$quote\"")
+            if (!note.isNullOrBlank()) append("\n\n— $note")
+        }
+        openChatRoom(book.chatRoomId, book.title, bookId = book.id)
+        viewModelScope.launch {
+            delay(250L)
+            sendChatMessage(formatted, isSpoiler = false, replyTo = null)
+            showToast("Shared quote to ${book.title} chat!")
+        }
+    }
+
     fun saveBookProgress(bookId: String, chapter: Int, page: Int, totalPages: Int) {
         val safeTotal = totalPages.coerceAtLeast(1)
         val pct = (((page + 1).toFloat() / safeTotal.toFloat()) * 100f).toInt().coerceIn(0, 100)
+        val prevPage = _activeBook.value?.currentPage ?: page
+        if (page != prevPage) {
+            app.readingStats.incrementPageTurn()
+        }
         viewModelScope.launch {
             dao.updateProgress(
                 id = bookId,
