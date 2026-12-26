@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.zororead.app.ZoroReadApp
 import com.zororead.app.data.auth.AuthSessionState
+import com.zororead.app.data.backup.BackupCrypto
 import com.zororead.app.data.backup.BackupManager
 import com.zororead.app.data.books.BookDownloadManager
 import com.zororead.app.data.books.LocalBookImporter
@@ -1091,10 +1092,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun pushCloudBackup() {
+    fun pushCloudBackup(password: String) {
         val p = app.prefs.state.value
         if (!p.isSupabaseReady) {
             showToast("Supabase not configured")
+            return
+        }
+        if (password.length < 6) {
+            showToast("Password must be at least 6 characters")
             return
         }
         viewModelScope.launch {
@@ -1106,29 +1111,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     archives = dao.getAllArchivesOnce(),
                     blocked = dao.getAllBlockedOnce()
                 )
+                val encrypted = BackupCrypto.encrypt(jsonText, password)
                 app.social.pushCloudBackup(
                     p.activeSupabaseUrl,
                     p.activeSupabaseKey,
                     CloudBackupRow(
                         deviceId = p.deviceId,
                         handle = p.userHandle,
-                        backupJson = jsonText,
+                        backupJson = encrypted,
                         updatedAt = System.currentTimeMillis()
                     )
                 )
             }
             res.onSuccess {
                 app.prefs.setLastBackupAt(System.currentTimeMillis())
-                showToast("Status backed up to cloud (@${p.userHandle})!")
+                showToast("Encrypted backup saved for @${p.userHandle}!")
             }.onFailure { err ->
                 showToast("Cloud backup failed: ${err.message}")
             }
         }
     }
 
-    fun pullCloudBackupByHandle(handle: String) {
+    fun pullCloudBackupByHandle(handle: String, password: String) {
         val p = app.prefs.state.value
         if (!p.isSupabaseReady) return
+        if (password.isBlank()) {
+            showToast("Enter your backup password")
+            return
+        }
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
                 app.social.pullCloudBackupByHandle(p.activeSupabaseUrl, p.activeSupabaseKey, handle)
@@ -1137,8 +1147,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (row == null) {
                     showToast("No cloud backup found for @${handle.trim().removePrefix("@")}")
                 } else {
-                    val count = withContext(Dispatchers.IO) { applyBackupJson(row.backupJson) }
-                    showToast("Restored $count item(s) from @${row.handle}!")
+                    val dec = withContext(Dispatchers.IO) {
+                        BackupCrypto.decrypt(row.backupJson, password)
+                    }
+                    dec.onSuccess { plainJson ->
+                        val count = withContext(Dispatchers.IO) { applyBackupJson(plainJson) }
+                        showToast("Unlocked & restored $count item(s) from @${row.handle}!")
+                    }.onFailure { err ->
+                        showToast(err.message ?: "Wrong backup password")
+                    }
                 }
             }.onFailure { err ->
                 showToast("Cloud restore failed: ${err.message}")

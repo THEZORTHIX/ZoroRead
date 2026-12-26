@@ -712,13 +712,15 @@ fun SettingsScreen(
     onCheckUpdates: () -> Unit,
     onExportDriveBackup: () -> Unit,
     onRestoreDriveBackup: () -> Unit,
-    onPushCloudBackup: () -> Unit,
-    onPullCloudBackup: (handle: String) -> Unit,
+    onPushCloudBackup: (password: String) -> Unit,
+    onPullCloudBackup: (handle: String, password: String) -> Unit,
     onReaderThemeChange: (ReaderTheme) -> Unit,
     onUnblock: (String) -> Unit
 ) {
     var nameDraft by remember(prefs.chatDisplayName) { mutableStateOf(prefs.chatDisplayName) }
     var restoreHandle by remember(prefs.userHandle) { mutableStateOf(prefs.userHandle) }
+    var restorePassword by remember { mutableStateOf("") }
+    var showSyncPasswordDialog by remember { mutableStateOf(false) }
     val dateFmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
 
     LazyColumn(
@@ -779,22 +781,34 @@ fun SettingsScreen(
                         ) { Text("Restore File", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
                     }
                     if (prefs.isSupabaseReady) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = onPushCloudBackup,
-                                colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.CardAlt, contentColor = ZoroReadColors.Success),
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Sync to Cloud", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
-                        }
+                        Button(
+                            onClick = { showSyncPasswordDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.CardAlt, contentColor = ZoroReadColors.Success),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Encrypt & Sync to Cloud", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+                        OutlinedTextField(
+                            value = restoreHandle,
+                            onValueChange = { restoreHandle = it },
+                            label = { Text("Restore @handle") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
-                                value = restoreHandle,
-                                onValueChange = { restoreHandle = it },
-                                label = { Text("Restore @handle") },
+                                value = restorePassword,
+                                onValueChange = { restorePassword = it },
+                                label = { Text("Backup password") },
+                                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
-                            TextButton(onClick = { onPullCloudBackup(restoreHandle) }) {
+                            TextButton(
+                                onClick = {
+                                    onPullCloudBackup(restoreHandle, restorePassword)
+                                    restorePassword = ""
+                                },
+                                enabled = restoreHandle.isNotBlank() && restorePassword.isNotBlank()
+                            ) {
                                 Text("Pull", color = ZoroReadColors.Accent, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -900,8 +914,62 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.Info, null, tint = ZoroReadColors.Accent)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("ZoroRead v0.4.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text("ZoroRead v0.4.1", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
                         Text("Open Library + Gutenberg + Supabase Rooms • By @I914900HX", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSyncPasswordDialog) {
+        var pass1 by remember { mutableStateOf("") }
+        var pass2 by remember { mutableStateOf("") }
+        val matches = pass1.length >= 6 && pass1 == pass2
+        Dialog(onDismissRequest = { showSyncPasswordDialog = false }) {
+            InkSurface(shape = RoundedCornerShape(24.dp), color = ZoroReadColors.Card) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Set Backup Password", style = MaterialTheme.typography.headlineSmall, color = ZoroReadColors.TextPrimary)
+                    Text(
+                        "Your backup for @${prefs.userHandle} is encrypted with AES-256 on your phone before uploading. Nobody can pull or read it without this password.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ZoroReadColors.TextSecondary
+                    )
+                    OutlinedTextField(
+                        value = pass1,
+                        onValueChange = { pass1 = it },
+                        label = { Text("Password (6+ chars)") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = pass2,
+                        onValueChange = { pass2 = it },
+                        label = { Text("Confirm password") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (pass2.isNotEmpty() && pass1 != pass2) {
+                        Text("Passwords don't match", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Danger)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { showSyncPasswordDialog = false }) {
+                            Text("Cancel", color = ZoroReadColors.TextSecondary)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                onPushCloudBackup(pass1)
+                                showSyncPasswordDialog = false
+                            },
+                            enabled = matches,
+                            colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B))
+                        ) { Text("Encrypt & Sync") }
                     }
                 }
             }
