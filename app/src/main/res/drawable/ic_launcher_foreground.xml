@@ -1,0 +1,39 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left open book page -->
+    <path
+        android:fillColor="#F4F1EA"
+        android:pathData="M28,36 C36,34 45,35 53,41 L53,73 C45,67 36,66 28,68 Z" />
+    <!-- Right open book page -->
+    <path
+        android:fillColor="#EAE0C8"
+        android:pathData="M80,36 C72,34 63,35 55,41 L55,73 C63,67 72,66 80,68 Z" />
+    <!-- Amber spine / bookmark ribbon -->
+    <path
+        android:fillColor="#F2B66D"
+        android:pathData="M52,37 L56,37 L56,77 L54,74 L52,77 Z" />
+    <!-- Stylized reading lines on left page -->
+    <path
+        android:fillColor="#9A5B25"
+        android:pathData="M33,46 L48,47.5 L48,49.5 L33,48 Z" />
+    <path
+        android:fillColor="#9A5B25"
+        android:pathData="M33,53 L48,54.5 L48,56.5 L33,55 Z" />
+    <path
+        android:fillColor="#9A5B25"
+        android:pathData="M33,60 L44,61 L44,63 L33,62 Z" />
+    <!-- Stylized reading lines on right page -->
+    <path
+        android:fillColor="#9A5B25"
+        android:pathData="M60,47.5 L75,46 L75,48 L60,49.5 Z" />
+    <path
+        android:fillColor="#9A5B25"
+        android:pathData="M60,54.5 L75,53 L75,55 L60,56.5 Z" />
+    <!-- Small amber sparkle above center -->
+    <path
+        android:fillColor="#F2B66D"
+        android:pathData="M54,24 L56,29 L61,31 L56,33 L54,38 L52,33 L47,31 L52,29 Z" />
+</vector>

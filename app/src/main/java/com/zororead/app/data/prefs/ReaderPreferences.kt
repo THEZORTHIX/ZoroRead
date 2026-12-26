@@ -14,12 +14,27 @@ enum class ReaderTheme(val label: String) {
     AMOLED("AMOLED")
 }
 
+enum class PdfLayoutMode(val label: String) {
+    SINGLE("Single Page"),
+    TWO_PAGE("Two Pages"),
+    VERTICAL("Scroll")
+}
+
+enum class PdfColorMode(val label: String) {
+    ORIGINAL("Original"),
+    NIGHT("Night"),
+    SEPIA("Sepia")
+}
+
 data class ReaderPrefsState(
     val readerTheme: ReaderTheme = ReaderTheme.SEPIA,
     val fontSizeSp: Float = 18f,
     val lineHeightMultiplier: Float = 1.55f,
     val useSerifFont: Boolean = true,
     val pdfNightFilter: Boolean = false,
+    val pdfLayoutMode: PdfLayoutMode = PdfLayoutMode.SINGLE,
+    val pdfColorMode: PdfColorMode = PdfColorMode.ORIGINAL,
+    val pdfKeepScreenOn: Boolean = true,
     val chatDisplayName: String = "Reader",
     val userHandle: String = "reader",
     val userBio: String = "",
@@ -59,12 +74,20 @@ class ReaderPreferences(context: Context) {
         val savedDevice = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString("device_id", it).apply()
         }
+        val pdfNight = prefs.getBoolean("pdf_night", false)
+        val layoutName = prefs.getString("pdf_layout", PdfLayoutMode.SINGLE.name)
+        val pdfLayout = PdfLayoutMode.entries.firstOrNull { it.name == layoutName } ?: PdfLayoutMode.SINGLE
+        val colorName = prefs.getString("pdf_color", if (pdfNight) PdfColorMode.NIGHT.name else PdfColorMode.ORIGINAL.name)
+        val pdfColor = PdfColorMode.entries.firstOrNull { it.name == colorName } ?: PdfColorMode.ORIGINAL
         return ReaderPrefsState(
             readerTheme = theme,
             fontSizeSp = prefs.getFloat("font_size_sp", 18f),
             lineHeightMultiplier = prefs.getFloat("line_height", 1.55f),
             useSerifFont = prefs.getBoolean("use_serif", true),
-            pdfNightFilter = prefs.getBoolean("pdf_night", false),
+            pdfNightFilter = pdfColor == PdfColorMode.NIGHT,
+            pdfLayoutMode = pdfLayout,
+            pdfColorMode = pdfColor,
+            pdfKeepScreenOn = prefs.getBoolean("pdf_keep_screen_on", true),
             chatDisplayName = savedName,
             userHandle = savedHandle,
             userBio = prefs.getString("user_bio", "").orEmpty(),
@@ -99,8 +122,29 @@ class ReaderPreferences(context: Context) {
     }
 
     fun setPdfNightFilter(enabled: Boolean) {
-        prefs.edit().putBoolean("pdf_night", enabled).apply()
-        _state.value = _state.value.copy(pdfNightFilter = enabled)
+        val mode = if (enabled) PdfColorMode.NIGHT else PdfColorMode.ORIGINAL
+        setPdfColorMode(mode)
+    }
+
+    fun setPdfLayoutMode(mode: PdfLayoutMode) {
+        prefs.edit().putString("pdf_layout", mode.name).apply()
+        _state.value = _state.value.copy(pdfLayoutMode = mode)
+    }
+
+    fun setPdfColorMode(mode: PdfColorMode) {
+        prefs.edit()
+            .putString("pdf_color", mode.name)
+            .putBoolean("pdf_night", mode == PdfColorMode.NIGHT)
+            .apply()
+        _state.value = _state.value.copy(
+            pdfColorMode = mode,
+            pdfNightFilter = mode == PdfColorMode.NIGHT
+        )
+    }
+
+    fun setPdfKeepScreenOn(enabled: Boolean) {
+        prefs.edit().putBoolean("pdf_keep_screen_on", enabled).apply()
+        _state.value = _state.value.copy(pdfKeepScreenOn = enabled)
     }
 
     fun setChatDisplayName(name: String) {

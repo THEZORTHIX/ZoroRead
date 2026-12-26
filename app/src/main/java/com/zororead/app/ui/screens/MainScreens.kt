@@ -914,7 +914,7 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.Info, null, tint = ZoroReadColors.Accent)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("ZoroRead v0.4.1", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text("ZoroRead v0.5.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
                         Text("Open Library + Gutenberg + Supabase Rooms • By @I914900HX", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                     }
                 }

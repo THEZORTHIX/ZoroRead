@@ -21,16 +21,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -51,7 +54,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zororead.app.ui.MainViewModel
 import com.zororead.app.ui.components.AuthDialog
@@ -110,6 +115,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
     val following by vm.following.collectAsState()
     val readerDirectory by vm.readerDirectory.collectAsState()
     val socialSearchQuery by vm.socialSearchQuery.collectAsState()
+    val viewedProfile by vm.viewedProfile.collectAsState()
     val authSession by vm.authSession.collectAsState()
     val isAuthBusy by vm.isAuthBusy.collectAsState()
     val authError by vm.authError.collectAsState()
@@ -184,6 +190,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                     onRequestDestroy = { vm.requestDestroyRoom(room) },
                     onReport = vm::reportMessage,
                     onBlockUser = vm::blockUser,
+                    onViewProfile = vm::inspectProfileByName,
                     onShowToast = vm::showToast
                 )
             }
@@ -193,10 +200,14 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                 if (book.format.equals("PDF", ignoreCase = true)) {
                     PdfReaderScreen(
                         book = book,
-                        nightFilter = prefs.pdfNightFilter,
+                        layoutMode = prefs.pdfLayoutMode,
+                        colorMode = prefs.pdfColorMode,
+                        keepScreenOn = prefs.pdfKeepScreenOn,
                         bookmarks = activeBookmarks,
                         onBack = vm::closeBook,
-                        onToggleNightFilter = vm::setPdfNightFilter,
+                        onLayoutModeChange = vm::setPdfLayoutMode,
+                        onColorModeChange = vm::setPdfColorMode,
+                        onKeepScreenOnChange = vm::setPdfKeepScreenOn,
                         onProgressChanged = { ch, pg, total -> vm.saveBookProgress(book.id, ch, pg, total) },
                         onAddBookmark = { ch, pg, lbl, snip -> vm.addBookmark(book.id, ch, pg, lbl, snip) },
                         onDeleteBookmark = vm::deleteBookmark,
@@ -399,6 +410,88 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                     }
                 }
             )
+        }
+
+        viewedProfile?.let { profile ->
+            val relation = following.firstOrNull { it.targetId == profile.deviceId }
+            Dialog(onDismissRequest = vm::closeViewedProfile) {
+                InkSurface(shape = RoundedCornerShape(24.dp), color = ZoroReadColors.Card) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(CircleShape)
+                                .background(ZoroReadColors.AccentSoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                profile.displayName.take(2).uppercase(),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = ZoroReadColors.Accent,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(profile.displayName, style = MaterialTheme.typography.headlineSmall, color = ZoroReadColors.TextPrimary)
+                            if (profile.isPrivate) {
+                                Icon(Icons.Rounded.Lock, null, tint = ZoroReadColors.TextMuted, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        Text("@${profile.handle}", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent)
+                        if (profile.bio.isNotBlank()) {
+                            Text(profile.bio, style = MaterialTheme.typography.bodyMedium, color = ZoroReadColors.TextSecondary)
+                        }
+                        if (!profile.currentlyReading.isNullOrBlank()) {
+                            Row(
+                                modifier = Modifier
+                                    .background(ZoroReadColors.CardAlt, RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "Reading: ${profile.currentlyReading} (${profile.readingProgress}%)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ZoroReadColors.TextPrimary
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        if (profile.deviceId != prefs.deviceId) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                when (relation?.status) {
+                                    "accepted" -> Button(
+                                        onClick = { vm.removeFollow(relation) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.CardAlt, contentColor = ZoroReadColors.TextPrimary)
+                                    ) { Text("Following") }
+                                    "pending" -> Button(
+                                        onClick = { vm.removeFollow(relation) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.CardAlt, contentColor = ZoroReadColors.Accent)
+                                    ) { Text("Requested") }
+                                    else -> Button(
+                                        onClick = { vm.followTarget(profile) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B))
+                                    ) { Text(if (profile.isPrivate) "Send Request" else "Follow") }
+                                }
+                                TextButton(onClick = {
+                                    vm.blockUser(profile.displayName)
+                                    vm.closeViewedProfile()
+                                }) {
+                                    Text("Block", color = ZoroReadColors.Danger)
+                                }
+                            }
+                        }
+                        TextButton(onClick = vm::closeViewedProfile) {
+                            Text("Close", color = ZoroReadColors.TextSecondary)
+                        }
+                    }
+                }
+            }
         }
 
         if (showAuthDialog) {

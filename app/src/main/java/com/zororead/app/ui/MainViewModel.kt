@@ -18,6 +18,8 @@ import com.zororead.app.data.db.ChatMessageEntity
 import com.zororead.app.data.db.ChatRoomEntity
 import com.zororead.app.data.db.ChatRoomSummary
 import com.zororead.app.data.db.SavedChatArchiveEntity
+import com.zororead.app.data.prefs.PdfColorMode
+import com.zororead.app.data.prefs.PdfLayoutMode
 import com.zororead.app.data.prefs.ReaderPrefsState
 import com.zororead.app.data.prefs.ReaderTheme
 import com.zororead.app.data.social.CloudBackupRow
@@ -144,6 +146,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _socialSearchQuery = MutableStateFlow("")
     val socialSearchQuery: StateFlow<String> = _socialSearchQuery.asStateFlow()
+
+    private val _viewedProfile = MutableStateFlow<UserProfileRow?>(null)
+    val viewedProfile: StateFlow<UserProfileRow?> = _viewedProfile.asStateFlow()
 
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
@@ -800,6 +805,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setLineHeight(mult: Float) = app.prefs.setLineHeight(mult)
     fun setUseSerifFont(enabled: Boolean) = app.prefs.setUseSerifFont(enabled)
     fun setPdfNightFilter(enabled: Boolean) = app.prefs.setPdfNightFilter(enabled)
+    fun setPdfLayoutMode(mode: PdfLayoutMode) = app.prefs.setPdfLayoutMode(mode)
+    fun setPdfColorMode(mode: PdfColorMode) = app.prefs.setPdfColorMode(mode)
+    fun setPdfKeepScreenOn(enabled: Boolean) = app.prefs.setPdfKeepScreenOn(enabled)
+
+    fun inspectProfileByName(displayName: String) {
+        val clean = displayName.trim()
+        if (clean.isEmpty() || clean.equals("ZoroRead", true) || clean.equals("Timeline", true)) return
+        val p = app.prefs.state.value
+        if (!p.isSupabaseReady) {
+            showToast("Connect online to view @$clean")
+            return
+        }
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                app.social.getProfileByName(p.activeSupabaseUrl, p.activeSupabaseKey, clean)
+            }
+            if (found != null) {
+                _viewedProfile.value = found
+            } else {
+                showToast("No profile found for \"$clean\" yet")
+            }
+        }
+    }
+
+    fun closeViewedProfile() {
+        _viewedProfile.value = null
+    }
     fun setChatDisplayName(name: String) = app.prefs.setChatDisplayName(name)
     fun setSupabaseCredentials(url: String, key: String) {
         app.prefs.setSupabaseCredentials(url, key)

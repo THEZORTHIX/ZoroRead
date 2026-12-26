@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -82,6 +83,7 @@ fun ChatRoomScreen(
     onRequestDestroy: () -> Unit,
     onReport: (ChatMessageEntity) -> Unit,
     onBlockUser: (String) -> Unit,
+    onViewProfile: (String) -> Unit = {},
     onShowToast: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -269,7 +271,8 @@ fun ChatRoomScreen(
                                         text = msg.author,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isMine) ZoroReadColors.Accent else Color(0xFF7CC4FA)
+                                        color = if (isMine) ZoroReadColors.Accent else Color(0xFF7CC4FA),
+                                        modifier = if (!isMine) Modifier.clickable { onViewProfile(msg.author) } else Modifier
                                     )
                                     Text(
                                         text = timeFmt.format(Date(msg.createdAt)),
@@ -336,6 +339,14 @@ fun ChatRoomScreen(
                                 }
                             )
                             if (!isMine) {
+                                DropdownMenuItem(
+                                    text = { Text("View profile", color = ZoroReadColors.TextPrimary) },
+                                    leadingIcon = { Icon(Icons.Rounded.Person, null, tint = ZoroReadColors.Accent) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onViewProfile(msg.author)
+                                    }
+                                )
                                 DropdownMenuItem(
                                     text = { Text("Report spam/abuse", color = ZoroReadColors.TextPrimary) },
                                     leadingIcon = { Icon(Icons.Rounded.Flag, null, tint = ZoroReadColors.Accent) },
