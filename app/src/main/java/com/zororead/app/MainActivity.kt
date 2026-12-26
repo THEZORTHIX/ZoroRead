@@ -75,6 +75,7 @@ import com.zororead.app.ui.screens.RoomsScreen
 import com.zororead.app.ui.screens.SavedTimelineScreen
 import com.zororead.app.ui.screens.SettingsScreen
 import com.zororead.app.ui.screens.SocialScreen
+import com.zororead.app.ui.screens.WelcomeScreen
 import com.zororead.app.ui.theme.InkSurface
 import com.zororead.app.ui.theme.ZoroReadColors
 import com.zororead.app.ui.theme.ZoroReadTheme
@@ -141,6 +142,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
 
     var currentTab by remember { mutableStateOf(ReadTab.LIBRARY) }
     var showAuthDialog by remember { mutableStateOf(false) }
+    var showWelcome by remember { mutableStateOf(prefs.showWelcomeScreen) }
     val blockedLower = remember(blockedUsers) { blockedUsers.map { it.usernameLower }.toSet() }
 
     val filePicker = rememberLauncherForActivityResult(
@@ -176,6 +178,18 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
             .background(ZoroReadColors.Bg)
     ) {
         when {
+            showWelcome -> {
+                WelcomeScreen(
+                    prefs = prefs,
+                    onSelectAppTheme = vm::setAppThemeId,
+                    onComplete = { name, handle, isPrivate, keepShowing ->
+                        vm.saveMyProfile(name, handle, prefs.userBio, isPrivate)
+                        vm.setShowWelcomeScreen(keepShowing)
+                        showWelcome = false
+                    }
+                )
+            }
+
             activeArchive != null -> {
                 val arc = activeArchive!!
                 SavedTimelineScreen(
@@ -267,6 +281,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         onOpenBookChat = { b -> vm.openChatRoom(b.chatRoomId, b.title, bookId = b.id) },
                         onToggleFavorite = vm::toggleFavorite,
                         onDeleteBook = vm::deleteBook,
+                        onDownloadStarter = { starter -> vm.downloadAndOpenCatalogBook(starter, "EPUB") },
                         onExploreFree = { currentTab = ReadTab.DISCOVER }
                     )
 
@@ -316,7 +331,8 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                             onAcceptRequest = vm::acceptFollowRequest,
                             onDeclineRequest = vm::removeFollow,
                             onFollowTarget = vm::followTarget,
-                            onUnfollowTarget = vm::removeFollow
+                            onUnfollowTarget = vm::removeFollow,
+                            onMessageTarget = vm::openDirectMessage
                         )
                     }
 
@@ -340,6 +356,17 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         onPullCloudBackup = vm::pullCloudBackupByHandle,
                         onReaderThemeChange = vm::setReaderTheme,
                         onAppThemeChange = vm::setAppThemeId,
+                        onToggleWelcomeScreen = vm::setShowWelcomeScreen,
+                        onShareApp = {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "Check out ZoroRead (made by @I914900HX): https://github.com/THEZORTHIX/ZoroRead/releases/latest"
+                                )
+                            }
+                            context.startActivity(Intent.createChooser(share, "Share ZoroRead"))
+                        },
                         onUnblock = vm::unblockUser
                     )
                 }
@@ -510,6 +537,9 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                                         onClick = { vm.followTarget(profile) },
                                         colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B))
                                     ) { Text(if (profile.isPrivate) "Send Request" else "Follow") }
+                                }
+                                TextButton(onClick = { vm.openDirectMessage(profile) }) {
+                                    Text("Message", color = ZoroReadColors.Accent, fontWeight = FontWeight.SemiBold)
                                 }
                                 TextButton(onClick = {
                                     vm.blockUser(profile.displayName)

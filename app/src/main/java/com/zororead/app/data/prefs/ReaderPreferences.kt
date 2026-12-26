@@ -40,6 +40,7 @@ data class ReaderPrefsState(
     val userHandle: String = "reader",
     val userBio: String = "",
     val isPrivateAccount: Boolean = true,
+    val showWelcomeScreen: Boolean = true,
     val lastBackupAt: Long = 0L,
     val deviceId: String = "",
     val supabaseUrlOverride: String = "",
@@ -94,6 +95,7 @@ class ReaderPreferences(context: Context) {
             userHandle = savedHandle,
             userBio = prefs.getString("user_bio", "").orEmpty(),
             isPrivateAccount = prefs.getBoolean("is_private_account", true),
+            showWelcomeScreen = prefs.getBoolean("show_welcome", true),
             lastBackupAt = prefs.getLong("last_backup_at", 0L),
             deviceId = savedDevice,
             supabaseUrlOverride = prefs.getString("sb_url", "").orEmpty(),
@@ -184,6 +186,11 @@ class ReaderPreferences(context: Context) {
     fun setLastBackupAt(ts: Long) {
         prefs.edit().putLong("last_backup_at", ts).apply()
         _state.value = _state.value.copy(lastBackupAt = ts)
+    }
+
+    fun setShowWelcomeScreen(enabled: Boolean) {
+        prefs.edit().putBoolean("show_welcome", enabled).apply()
+        _state.value = _state.value.copy(showWelcomeScreen = enabled)
     }
 
     fun setSupabaseCredentials(url: String, anonKey: String) {

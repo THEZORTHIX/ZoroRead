@@ -79,6 +79,7 @@ import com.zororead.app.ui.theme.InkSurface
 import com.zororead.app.ui.theme.ZoroReadColors
 import com.zororead.app.ui.theme.ZoroReadThemePresets
 import com.zororead.catalog.CatalogBook
+import com.zororead.catalog.CatalogSource
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -86,6 +87,49 @@ import java.util.Locale
 
 private val Topics = listOf("All", "Fiction", "Fantasy", "Sci-Fi", "Mystery", "Romance", "History", "Philosophy", "Horror")
 private val LibraryFilters = listOf("All", "Reading", "Favorites", "EPUB", "PDF")
+
+private val StarterClassics = listOf(
+    CatalogBook(
+        id = "gutenberg_1342",
+        title = "Pride and Prejudice",
+        author = "Jane Austen",
+        coverUrl = "https://www.gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg",
+        epubUrl = "https://www.gutenberg.org/ebooks/1342.epub3.images",
+        txtUrl = "https://www.gutenberg.org/ebooks/1342.txt.utf-8",
+        source = CatalogSource.GUTENDEX,
+        publishYear = 1813
+    ),
+    CatalogBook(
+        id = "gutenberg_84",
+        title = "Frankenstein",
+        author = "Mary Shelley",
+        coverUrl = "https://www.gutenberg.org/cache/epub/84/pg84.cover.medium.jpg",
+        epubUrl = "https://www.gutenberg.org/ebooks/84.epub3.images",
+        txtUrl = "https://www.gutenberg.org/ebooks/84.txt.utf-8",
+        source = CatalogSource.GUTENDEX,
+        publishYear = 1818
+    ),
+    CatalogBook(
+        id = "gutenberg_1661",
+        title = "Sherlock Holmes",
+        author = "Arthur Conan Doyle",
+        coverUrl = "https://www.gutenberg.org/cache/epub/1661/pg1661.cover.medium.jpg",
+        epubUrl = "https://www.gutenberg.org/ebooks/1661.epub3.images",
+        txtUrl = "https://www.gutenberg.org/ebooks/1661.txt.utf-8",
+        source = CatalogSource.GUTENDEX,
+        publishYear = 1892
+    ),
+    CatalogBook(
+        id = "gutenberg_345",
+        title = "Dracula",
+        author = "Bram Stoker",
+        coverUrl = "https://www.gutenberg.org/cache/epub/345/pg345.cover.medium.jpg",
+        epubUrl = "https://www.gutenberg.org/ebooks/345.epub3.images",
+        txtUrl = "https://www.gutenberg.org/ebooks/345.txt.utf-8",
+        source = CatalogSource.GUTENDEX,
+        publishYear = 1897
+    )
+)
 
 @Composable
 fun LibraryScreen(
@@ -96,6 +140,7 @@ fun LibraryScreen(
     onOpenBookChat: (BookEntity) -> Unit,
     onToggleFavorite: (BookEntity) -> Unit,
     onDeleteBook: (BookEntity) -> Unit,
+    onDownloadStarter: (CatalogBook) -> Unit = {},
     onExploreFree: () -> Unit
 ) {
     var activeFilter by remember { mutableStateOf("All") }
@@ -246,6 +291,38 @@ fun LibraryScreen(
                             ) { Text("Upload File") }
                             TextButton(onClick = onExploreFree) {
                                 Text("Browse Free Books", color = ZoroReadColors.Accent)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("STARTER CLASSICS (TAP TO READ)", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextMuted)
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(StarterClassics, key = { it.id }) { starter ->
+                        InkSurface(
+                            shape = RoundedCornerShape(18.dp),
+                            onClick = { onDownloadStarter(starter) },
+                            modifier = Modifier.width(126.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(146.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(ZoroReadColors.CardAlt),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AsyncImage(
+                                        model = starter.coverUrl,
+                                        contentDescription = starter.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                Text(starter.title, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ZoroReadColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(starter.author, style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -890,6 +967,8 @@ fun SettingsScreen(
     onPullCloudBackup: (handle: String, password: String) -> Unit,
     onReaderThemeChange: (ReaderTheme) -> Unit,
     onAppThemeChange: (String) -> Unit = {},
+    onToggleWelcomeScreen: (Boolean) -> Unit = {},
+    onShareApp: () -> Unit = {},
     onUnblock: (String) -> Unit
 ) {
     var nameDraft by remember(prefs.chatDisplayName) { mutableStateOf(prefs.chatDisplayName) }
@@ -1123,12 +1202,31 @@ fun SettingsScreen(
 
         item {
             InkSurface(shape = RoundedCornerShape(20.dp)) {
-                Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Welcome Screen on Launch", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text("Show Ayush's welcome note & quick setup on app open", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                    }
+                    Switch(checked = prefs.showWelcomeScreen, onCheckedChange = onToggleWelcomeScreen)
+                }
+            }
+        }
+
+        item {
+            InkSurface(shape = RoundedCornerShape(20.dp), onClick = onShareApp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(Icons.Rounded.Info, null, tint = ZoroReadColors.Accent)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("ZoroRead v0.7.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
-                        Text("Open Library + Gutenberg + Supabase Rooms • By @I914900HX", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                        Text("ZoroRead v0.8.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text("Made with love by Ayush (@I914900HX) • Tap to share app", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                     }
                 }
             }

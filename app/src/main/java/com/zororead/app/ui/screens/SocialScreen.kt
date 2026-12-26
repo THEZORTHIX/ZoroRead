@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
@@ -75,7 +76,8 @@ fun SocialScreen(
     onAcceptRequest: (FollowRow) -> Unit,
     onDeclineRequest: (FollowRow) -> Unit,
     onFollowTarget: (UserProfileRow) -> Unit,
-    onUnfollowTarget: (FollowRow) -> Unit
+    onUnfollowTarget: (FollowRow) -> Unit,
+    onMessageTarget: (UserProfileRow) -> Unit = {}
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
     var listModalTitle by remember { mutableStateOf<String?>(null) }
@@ -326,7 +328,10 @@ fun SocialScreen(
                                 Text(user.bio, style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(4.dp))
+                        IconButton(onClick = { onMessageTarget(user) }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.Forum, "Direct message", tint = ZoroReadColors.Accent, modifier = Modifier.size(18.dp))
+                        }
                         when (relation?.status) {
                             "accepted" -> TextButton(onClick = { onUnfollowTarget(relation) }) {
                                 Text("Following", color = ZoroReadColors.TextSecondary, style = MaterialTheme.typography.labelSmall)

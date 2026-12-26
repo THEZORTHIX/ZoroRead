@@ -911,6 +911,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Preferences ----
     fun setAppThemeId(id: String) = app.prefs.setAppThemeId(id)
+    fun setShowWelcomeScreen(enabled: Boolean) = app.prefs.setShowWelcomeScreen(enabled)
+
+    fun openDirectMessage(target: UserProfileRow) {
+        val p = app.prefs.state.value
+        val pair = listOf(p.deviceId.take(12), target.deviceId.take(12)).sorted()
+        val roomId = "dm-${pair[0]}-${pair[1]}"
+        val roomTitle = "${p.chatDisplayName} & ${target.displayName}"
+        viewModelScope.launch {
+            val existing = dao.getRoom(roomId)
+            val room = existing ?: ChatRoomEntity(
+                roomId = roomId,
+                title = roomTitle,
+                isPrivate = true,
+                inviteCode = "DM${roomId.takeLast(6).uppercase()}",
+                isEphemeral = false,
+                isHost = true,
+                hostName = p.chatDisplayName,
+                hostDeviceId = p.deviceId,
+                createdAt = System.currentTimeMillis()
+            ).also {
+                dao.upsertRoom(it)
+                if (p.isSupabaseReady) {
+                    withContext(Dispatchers.IO) {
+                        app.supabase.upsertRoom(p.activeSupabaseUrl, p.activeSupabaseKey, it)
+                    }
+                }
+            }
+            _viewedProfile.value = null
+            openRoomEntity(room)
+        }
+    }
     fun setReaderTheme(theme: ReaderTheme) = app.prefs.setReaderTheme(theme)
     fun setFontSize(sizeSp: Float) = app.prefs.setFontSize(sizeSp)
     fun setLineHeight(mult: Float) = app.prefs.setLineHeight(mult)
