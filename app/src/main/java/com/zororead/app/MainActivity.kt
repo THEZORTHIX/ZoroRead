@@ -597,6 +597,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                 audioState = audioState,
                 onSelectAmbient = vm::playAmbientTrack,
                 onPickLocalMp3 = { mp3Picker.launch(arrayOf("audio/*")) },
+                onTogglePauseResume = vm::toggleAudioPauseResume,
                 onVolumeChange = vm::setAudioVolume,
                 onStop = vm::stopAudio,
                 onDismiss = { showAudioSheet = false }

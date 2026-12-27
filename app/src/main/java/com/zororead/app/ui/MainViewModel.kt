@@ -941,6 +941,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Reading Music & Local MP3 ----
     fun playAmbientTrack(track: AmbientTrack) = app.audioEngine.playAmbient(track)
+    fun toggleAudioPauseResume() = app.audioEngine.togglePauseResume()
     fun setAudioVolume(volume: Float) = app.audioEngine.setVolume(volume)
     fun stopAudio() = app.audioEngine.stop()
     fun playLocalMp3Uri(uri: Uri) {

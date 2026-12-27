@@ -5,36 +5,41 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.height
 import com.zororead.app.data.audio.AmbientTrack
 import com.zororead.app.data.audio.AudioPlayerState
 import com.zororead.app.ui.theme.InkSurface
@@ -46,6 +51,7 @@ fun ReadingAudioSheet(
     audioState: AudioPlayerState,
     onSelectAmbient: (AmbientTrack) -> Unit,
     onPickLocalMp3: () -> Unit,
+    onTogglePauseResume: () -> Unit,
     onVolumeChange: (Float) -> Unit,
     onStop: () -> Unit,
     onDismiss: () -> Unit
@@ -57,38 +63,83 @@ fun ReadingAudioSheet(
                 .padding(start = 18.dp, end = 18.dp, bottom = 30.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        if (audioState.isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
-                        null,
-                        tint = ZoroReadColors.Accent
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (audioState.isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
+                    null,
+                    tint = ZoroReadColors.Accent
+                )
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text("Reading Music", style = MaterialTheme.typography.headlineSmall, color = ZoroReadColors.TextPrimary)
+                    Text(
+                        "8 warm musical soundscapes + local MP3 player",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ZoroReadColors.TextSecondary
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        Text("Reading Music", style = MaterialTheme.typography.headlineSmall, color = ZoroReadColors.TextPrimary)
-                        Text(
-                            when {
-                                audioState.activeAmbient != null -> "Playing: ${audioState.activeAmbient.label}"
-                                audioState.localTrackName != null -> "Playing: ${audioState.localTrackName}"
-                                else -> "8 soothing soundscapes + local MP3"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ZoroReadColors.Accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
-                if (audioState.isPlaying) {
-                    TextButton(onClick = onStop) {
-                        Icon(Icons.Rounded.Stop, null, tint = ZoroReadColors.Danger, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Stop", color = ZoroReadColors.Danger)
+            }
+
+            // Prominent Now Playing card with big Play/Pause + Stop controls for BOTH local MP3 & presets
+            if (audioState.hasActiveTrack) {
+                InkSurface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = ZoroReadColors.AccentSoft,
+                    borderColor = ZoroReadColors.Accent.copy(alpha = 0.55f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (audioState.localTrackName != null) "LOCAL AUDIO" else "AMBIENT TRACK",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ZoroReadColors.Accent,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                audioState.localTrackName ?: audioState.activeAmbient?.label.orEmpty(),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ZoroReadColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                if (audioState.isPlaying) "Playing (looping)" else "Paused",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ZoroReadColors.TextSecondary
+                            )
+                        }
+                        IconButton(
+                            onClick = onTogglePauseResume,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(ZoroReadColors.Accent)
+                        ) {
+                            Icon(
+                                if (audioState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                if (audioState.isPlaying) "Pause" else "Resume",
+                                tint = Color(0xFF161310)
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        IconButton(
+                            onClick = onStop,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(ZoroReadColors.Danger.copy(alpha = 0.2f))
+                        ) {
+                            Icon(
+                                Icons.Rounded.Stop,
+                                "Stop music",
+                                tint = ZoroReadColors.Danger
+                            )
+                        }
                     }
                 }
             }
@@ -100,7 +151,7 @@ fun ReadingAudioSheet(
                 modifier = Modifier.height(236.dp)
             ) {
                 items(AmbientTrack.entries) { track ->
-                    val active = audioState.activeAmbient == track && audioState.isPlaying
+                    val active = audioState.activeAmbient == track
                     InkSurface(
                         shape = RoundedCornerShape(16.dp),
                         color = if (active) ZoroReadColors.AccentSoft else ZoroReadColors.CardAlt,
@@ -150,7 +201,10 @@ fun ReadingAudioSheet(
             ) {
                 Icon(Icons.Rounded.AudioFile, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Play Local MP3 / Audio File", fontWeight = FontWeight.Bold)
+                Text(
+                    if (audioState.localTrackName != null) "Switch Local MP3 / Audio" else "Play Local MP3 / Audio File",
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
