@@ -96,7 +96,7 @@ class AppUpdateChecker(
     }
 
     companion object {
-        const val CURRENT_VERSION = "0.9.1"
+        const val CURRENT_VERSION = "1.0.0"
         private const val RELEASES_API_URL =
             "https://api.github.com/repos/THEZORTHIX/ZoroRead/releases/latest"
     }

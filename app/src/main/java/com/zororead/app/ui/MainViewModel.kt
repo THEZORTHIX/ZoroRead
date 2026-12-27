@@ -944,6 +944,94 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleAudioPauseResume() = app.audioEngine.togglePauseResume()
     fun setAudioVolume(volume: Float) = app.audioEngine.setVolume(volume)
     fun stopAudio() = app.audioEngine.stop()
+
+    // ---- Read-Along Buddy Sync & Synced Room Reading Music (zero new SQL!) ----
+    fun shareMyReadingSpot() {
+        val room = _activeRoom.value ?: return
+        viewModelScope.launch {
+            val allBooks = dao.getAllBooksOnce()
+            val book = (room.bookId?.let { id -> allBooks.firstOrNull { it.id == id } })
+                ?: allBooks.firstOrNull { it.chatRoomId == room.roomId }
+                ?: allBooks.maxByOrNull { it.lastOpenedAt }
+            if (book == null) {
+                showToast("Open a book first to share your spot!")
+                return@launch
+            }
+            val isPdf = book.format.equals("PDF", true)
+            val idx = if (isPdf) book.currentPage else book.currentChapter
+            val label = if (isPdf) "Page ${idx + 1}" else "Ch ${idx + 1}"
+            val p = app.prefs.state.value
+            val msg = ChatMessageEntity(
+                id = UUID.randomUUID().toString(),
+                roomId = room.roomId,
+                roomTitle = room.title,
+                author = p.chatDisplayName,
+                text = "[ZSYNC:${p.chatDisplayName}|$idx|$label (${book.progressPercent}%)]",
+                isSystemEvent = true,
+                createdAt = System.currentTimeMillis(),
+                isLocalOnly = !p.isSupabaseReady
+            )
+            dao.upsertMessage(msg)
+            if (p.isSupabaseReady) {
+                withContext(Dispatchers.IO) {
+                    app.supabase.upsertRoom(p.activeSupabaseUrl, p.activeSupabaseKey, room)
+                    app.supabase.sendMessage(p.activeSupabaseUrl, p.activeSupabaseKey, msg)
+                }
+            }
+            showToast("Shared reading spot: $label")
+        }
+    }
+
+    fun jumpToReadingSpot(bookId: String?, pageOrChapter: Int) {
+        val room = _activeRoom.value ?: return
+        viewModelScope.launch {
+            val allBooks = dao.getAllBooksOnce()
+            val book = (bookId?.let { id -> allBooks.firstOrNull { it.id == id } })
+                ?: allBooks.firstOrNull { it.chatRoomId == room.roomId }
+            if (book == null) {
+                showToast("Download or upload \"${room.title}\" to jump to their page!")
+                return@launch
+            }
+            val updated = if (book.format.equals("PDF", true)) {
+                book.copy(currentPage = pageOrChapter)
+            } else {
+                book.copy(currentChapter = pageOrChapter)
+            }
+            closeChatRoom()
+            openBook(updated)
+        }
+    }
+
+    fun broadcastRoomMusic(track: AmbientTrack?) {
+        val room = _activeRoom.value ?: return
+        if (track == null) {
+            app.audioEngine.stop()
+        } else {
+            app.audioEngine.playAmbient(track)
+        }
+        val p = app.prefs.state.value
+        viewModelScope.launch {
+            val code = track?.id ?: "STOP"
+            val msg = ChatMessageEntity(
+                id = UUID.randomUUID().toString(),
+                roomId = room.roomId,
+                roomTitle = room.title,
+                author = p.chatDisplayName,
+                text = "[ZMUSIC:$code]",
+                isSystemEvent = true,
+                createdAt = System.currentTimeMillis(),
+                isLocalOnly = !p.isSupabaseReady
+            )
+            dao.upsertMessage(msg)
+            if (p.isSupabaseReady) {
+                withContext(Dispatchers.IO) {
+                    app.supabase.upsertRoom(p.activeSupabaseUrl, p.activeSupabaseKey, room)
+                    app.supabase.sendMessage(p.activeSupabaseUrl, p.activeSupabaseKey, msg)
+                }
+            }
+            showToast(if (track != null) "Synced vibe: ${track.label}" else "Stopped synced room music")
+        }
+    }
     fun playLocalMp3Uri(uri: Uri) {
         val name = runCatching {
             app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)

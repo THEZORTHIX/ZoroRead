@@ -32,6 +32,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
@@ -61,6 +63,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.zororead.app.data.audio.AmbientTrack
 import com.zororead.app.data.chat.ChatConnectionStatus
 import com.zororead.app.data.db.ChatMessageEntity
 import com.zororead.app.data.db.ChatRoomEntity
@@ -84,6 +87,11 @@ fun ChatRoomScreen(
     onReport: (ChatMessageEntity) -> Unit,
     onBlockUser: (String) -> Unit,
     onViewProfile: (String) -> Unit = {},
+    onShareReadingSpot: () -> Unit = {},
+    onJumpToReadingSpot: (bookId: String?, pageOrChapter: Int) -> Unit = { _, _ -> },
+    onBroadcastMusic: (AmbientTrack?) -> Unit = {},
+    onPlaySyncedMusic: (AmbientTrack) -> Unit = {},
+    activeAmbient: AmbientTrack? = null,
     onShowToast: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -91,8 +99,24 @@ fun ChatRoomScreen(
     var draft by remember { mutableStateOf("") }
     var isSpoiler by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<ChatMessageEntity?>(null) }
+    var musicMenuOpen by remember { mutableStateOf(false) }
     val visibleMessages = remember(messages, blockedUsersLower) {
-        messages.filterNot { !it.isSystemEvent && blockedUsersLower.contains(it.author.lowercase()) }
+        messages.filterNot {
+            (!it.isSystemEvent && blockedUsersLower.contains(it.author.lowercase())) ||
+                it.text.startsWith("[ZMUSIC:") || it.text.startsWith("[ZSYNC:")
+        }
+    }
+    // Extract latest buddy reading position & latest synced ambient track from room events
+    val latestBuddySync = remember(messages) {
+        messages.lastOrNull { it.isSystemEvent && it.text.startsWith("[ZSYNC:") }
+    }
+    val latestMusicEvent = remember(messages) {
+        messages.lastOrNull { it.isSystemEvent && it.text.startsWith("[ZMUSIC:") }
+    }
+    val syncedTrack = remember(latestMusicEvent) {
+        val id = latestMusicEvent?.text?.removePrefix("[ZMUSIC:")?.removeSuffix("]")?.trim()
+        if (id == null || id == "STOP") null
+        else AmbientTrack.entries.firstOrNull { it.id == id }
     }
     val listState = rememberLazyListState()
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
@@ -157,6 +181,42 @@ fun ChatRoomScreen(
                     )
                 }
             }
+            Box {
+                IconButton(onClick = { musicMenuOpen = true }) {
+                    Icon(
+                        Icons.Rounded.MusicNote,
+                        "Sync Reading Music",
+                        tint = if (activeAmbient != null || syncedTrack != null) ZoroReadColors.Accent else ZoroReadColors.TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = musicMenuOpen,
+                    onDismissRequest = { musicMenuOpen = false },
+                    modifier = Modifier.background(ZoroReadColors.CardAlt)
+                ) {
+                    AmbientTrack.entries.forEach { tr ->
+                        DropdownMenuItem(
+                            text = { Text("Sync: ${tr.label}", color = ZoroReadColors.TextPrimary) },
+                            leadingIcon = { Icon(Icons.Rounded.MusicNote, null, tint = ZoroReadColors.Accent) },
+                            onClick = {
+                                musicMenuOpen = false
+                                onBroadcastMusic(tr)
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Stop synced music", color = ZoroReadColors.Danger) },
+                        onClick = {
+                            musicMenuOpen = false
+                            onBroadcastMusic(null)
+                        }
+                    )
+                }
+            }
+            IconButton(onClick = onShareReadingSpot) {
+                Icon(Icons.Rounded.MenuBook, "Share my reading spot", tint = ZoroReadColors.Accent, modifier = Modifier.size(20.dp))
+            }
             IconButton(onClick = onSaveTimeline) {
                 Icon(Icons.Rounded.BookmarkAdd, "Save Timeline", tint = ZoroReadColors.Accent, modifier = Modifier.size(20.dp))
             }
@@ -209,6 +269,68 @@ fun ChatRoomScreen(
                         onShowToast("Copied invite code: $code")
                     }
                 )
+            }
+        }
+
+        // Buddy Read-Along Sync / Synced Music Strip
+        if (latestBuddySync != null || syncedTrack != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ZoroReadColors.AccentSoft)
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                latestBuddySync?.let { syncMsg ->
+                    // Format: [ZSYNC:<author>|<pageOrChapter>|<label>]
+                    val parts = syncMsg.text.removePrefix("[ZSYNC:").removeSuffix("]").split("|")
+                    val syncAuthor = parts.getOrNull(0).orEmpty()
+                    val syncIndex = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                    val syncLabel = parts.getOrNull(2).orEmpty()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onJumpToReadingSpot(room.bookId, syncIndex) },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "📖 $syncAuthor is at $syncLabel",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ZoroReadColors.TextPrimary
+                        )
+                        Text(
+                            "Jump →",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = ZoroReadColors.Accent
+                        )
+                    }
+                }
+                syncedTrack?.let { tr ->
+                    val alreadyPlaying = activeAmbient == tr
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPlaySyncedMusic(tr) },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "🎵 Room vibe: ${tr.label}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ZoroReadColors.TextPrimary
+                        )
+                        Text(
+                            if (alreadyPlaying) "Playing" else "Listen Together →",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (alreadyPlaying) ZoroReadColors.Success else ZoroReadColors.Accent
+                        )
+                    }
+                }
             }
         }
 

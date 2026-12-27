@@ -46,9 +46,12 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewCarousel
@@ -95,10 +98,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zororead.app.data.db.BookEntity
 import com.zororead.app.data.db.BookmarkEntity
+import com.zororead.app.data.db.HighlightEntity
 import com.zororead.app.data.prefs.PdfColorMode
 import com.zororead.app.data.prefs.PdfLayoutMode
 import com.zororead.app.ui.theme.InkSurface
 import com.zororead.app.ui.theme.ZoroReadColors
+import com.zororead.app.ui.util.QuoteCardGenerator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -116,6 +121,7 @@ fun PdfReaderScreen(
     colorMode: PdfColorMode,
     keepScreenOn: Boolean,
     bookmarks: List<BookmarkEntity>,
+    highlights: List<HighlightEntity> = emptyList(),
     onBack: () -> Unit,
     onLayoutModeChange: (PdfLayoutMode) -> Unit,
     onColorModeChange: (PdfColorMode) -> Unit,
@@ -123,6 +129,9 @@ fun PdfReaderScreen(
     onProgressChanged: (chapter: Int, page: Int, totalPages: Int) -> Unit,
     onAddBookmark: (chapter: Int, page: Int, label: String, snippet: String?) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
+    onAddHighlight: (chapter: Int, paragraphIndex: Int, chapterTitle: String, quote: String, note: String?, colorKey: String) -> Unit = { _, _, _, _, _, _ -> },
+    onDeleteHighlight: (Long) -> Unit = {},
+    onShareQuoteToChat: (quote: String, note: String?) -> Unit = { _, _ -> },
     onRecordReadingSeconds: (Int) -> Unit = {},
     onOpenMusic: () -> Unit = {},
     isMusicPlaying: Boolean = false,
@@ -141,6 +150,7 @@ fun PdfReaderScreen(
     var showBookmarks by remember { mutableStateOf(false) }
     var showStyleSheet by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
+    var showPageNoteDialog by remember { mutableStateOf(false) }
     var isLandscape by remember { mutableStateOf(false) }
 
     // Pinch-zoom & pan state (reset on page change / double-tap)
@@ -503,6 +513,9 @@ fun PdfReaderScreen(
                 }) {
                     Icon(Icons.Rounded.ScreenRotation, "Rotate", tint = if (isLandscape) ZoroReadColors.Accent else ZoroReadColors.TextPrimary)
                 }
+                IconButton(onClick = { showPageNoteDialog = true }) {
+                    Icon(Icons.Rounded.EditNote, "Add page note / quote", tint = ZoroReadColors.Accent)
+                }
                 IconButton(onClick = {
                     onAddBookmark(0, currentPage, "Page ${currentPage + 1}", book.title)
                 }) {
@@ -710,36 +723,180 @@ fun PdfReaderScreen(
         )
     }
 
+    if (showPageNoteDialog) {
+        var quoteDraft by remember { mutableStateOf("") }
+        var noteDraft by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showPageNoteDialog = false },
+            containerColor = ZoroReadColors.Card,
+            title = { Text("Note / Quote — Page ${currentPage + 1}", color = ZoroReadColors.TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = quoteDraft,
+                        onValueChange = { quoteDraft = it },
+                        label = { Text("Quote or passage") },
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it },
+                        label = { Text("Your note (optional)") },
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                if (quoteDraft.isNotBlank()) {
+                                    QuoteCardGenerator.shareQuoteCard(
+                                        context = context,
+                                        quote = quoteDraft,
+                                        bookTitle = book.title,
+                                        author = book.author,
+                                        note = noteDraft.takeIf { it.isNotBlank() }
+                                    )
+                                }
+                            },
+                            enabled = quoteDraft.isNotBlank()
+                        ) {
+                            Icon(Icons.Rounded.Image, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Quote Card", color = ZoroReadColors.Accent)
+                        }
+                        TextButton(
+                            onClick = {
+                                if (quoteDraft.isNotBlank()) {
+                                    onShareQuoteToChat(quoteDraft, noteDraft.takeIf { it.isNotBlank() })
+                                    showPageNoteDialog = false
+                                }
+                            },
+                            enabled = quoteDraft.isNotBlank()
+                        ) {
+                            Icon(Icons.Rounded.Share, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("To Chat", color = ZoroReadColors.Accent)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (quoteDraft.isNotBlank() || noteDraft.isNotBlank()) {
+                            onAddHighlight(
+                                currentPage,
+                                0,
+                                "Page ${currentPage + 1}",
+                                quoteDraft.ifBlank { noteDraft },
+                                noteDraft.takeIf { it.isNotBlank() && quoteDraft.isNotBlank() },
+                                "AMBER"
+                            )
+                        }
+                        showPageNoteDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF1D160B))
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPageNoteDialog = false }) { Text("Cancel", color = ZoroReadColors.TextSecondary) }
+            }
+        )
+    }
+
     if (showBookmarks) {
         ModalBottomSheet(onDismissRequest = { showBookmarks = false }, containerColor = ZoroReadColors.Card) {
+            var tab by remember { mutableIntStateOf(0) }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp)
                     .padding(bottom = 28.dp)
             ) {
-                Text("Bookmarks", style = MaterialTheme.typography.headlineSmall, color = ZoroReadColors.TextPrimary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Bookmarks (${bookmarks.size})", "Notes (${highlights.size})").forEachIndexed { idx, label ->
+                        val selected = tab == idx
+                        InkSurface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) ZoroReadColors.AccentSoft else ZoroReadColors.CardAlt,
+                            borderColor = if (selected) ZoroReadColors.Accent else ZoroReadColors.Border,
+                            onClick = { tab = idx }
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) ZoroReadColors.Accent else ZoroReadColors.TextSecondary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
-                if (bookmarks.isEmpty()) {
-                    Text("No saved pages yet.", color = ZoroReadColors.TextSecondary, modifier = Modifier.padding(vertical = 18.dp))
-                } else {
-                    LazyColumn(modifier = Modifier.height(280.dp)) {
-                        items(bookmarks, key = { it.id }) { bm ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        jumpToPage(bm.pageIndex)
-                                        showBookmarks = false
+                LazyColumn(modifier = Modifier.height(280.dp)) {
+                    if (tab == 0) {
+                        if (bookmarks.isEmpty()) {
+                            item { Text("No saved pages yet.", color = ZoroReadColors.TextSecondary, modifier = Modifier.padding(vertical = 18.dp)) }
+                        } else {
+                            items(bookmarks, key = { it.id }) { bm ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            jumpToPage(bm.pageIndex)
+                                            showBookmarks = false
+                                        }
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.BookmarkBorder, null, tint = ZoroReadColors.Accent)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(bm.label, color = ZoroReadColors.TextPrimary, modifier = Modifier.weight(1f))
+                                    IconButton(onClick = { onDeleteBookmark(bm.id) }) {
+                                        Icon(Icons.Rounded.DeleteOutline, "Delete", tint = ZoroReadColors.TextSecondary)
                                     }
-                                    .padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Rounded.BookmarkBorder, null, tint = ZoroReadColors.Accent)
-                                Spacer(Modifier.width(10.dp))
-                                Text(bm.label, color = ZoroReadColors.TextPrimary, modifier = Modifier.weight(1f))
-                                IconButton(onClick = { onDeleteBookmark(bm.id) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, "Delete", tint = ZoroReadColors.TextSecondary)
+                                }
+                            }
+                        }
+                    } else {
+                        if (highlights.isEmpty()) {
+                            item { Text("Tap the note icon in the top bar to save page quotes & notes.", color = ZoroReadColors.TextSecondary, modifier = Modifier.padding(vertical = 18.dp)) }
+                        } else {
+                            items(highlights, key = { "pnote_${it.id}" }) { hl ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 5.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(ZoroReadColors.CardAlt)
+                                        .clickable {
+                                            jumpToPage(hl.chapterIndex)
+                                            showBookmarks = false
+                                        }
+                                        .padding(12.dp)
+                                ) {
+                                    Text(hl.chapterTitle, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ZoroReadColors.Accent)
+                                    Text("\"${hl.quoteText}\"", style = MaterialTheme.typography.bodyMedium, color = ZoroReadColors.TextPrimary)
+                                    if (!hl.note.isNullOrBlank()) {
+                                        Text("Note: ${hl.note}", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                        IconButton(onClick = {
+                                            QuoteCardGenerator.shareQuoteCard(
+                                                context = context,
+                                                quote = hl.quoteText,
+                                                bookTitle = book.title,
+                                                author = book.author,
+                                                note = hl.note
+                                            )
+                                        }, modifier = Modifier.size(30.dp)) {
+                                            Icon(Icons.Rounded.Image, "Quote Card", tint = ZoroReadColors.Accent, modifier = Modifier.size(16.dp))
+                                        }
+                                        IconButton(onClick = { onDeleteHighlight(hl.id) }, modifier = Modifier.size(30.dp)) {
+                                            Icon(Icons.Rounded.DeleteOutline, "Delete", tint = ZoroReadColors.TextMuted, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
                                 }
                             }
                         }

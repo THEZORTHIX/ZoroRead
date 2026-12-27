@@ -232,6 +232,11 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                     onReport = vm::reportMessage,
                     onBlockUser = vm::blockUser,
                     onViewProfile = vm::inspectProfileByName,
+                    onShareReadingSpot = vm::shareMyReadingSpot,
+                    onJumpToReadingSpot = vm::jumpToReadingSpot,
+                    onBroadcastMusic = vm::broadcastRoomMusic,
+                    onPlaySyncedMusic = vm::playAmbientTrack,
+                    activeAmbient = audioState.activeAmbient,
                     onShowToast = vm::showToast
                 )
             }
@@ -245,6 +250,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         colorMode = prefs.pdfColorMode,
                         keepScreenOn = prefs.pdfKeepScreenOn,
                         bookmarks = activeBookmarks,
+                        highlights = activeHighlights,
                         onBack = vm::closeBook,
                         onLayoutModeChange = vm::setPdfLayoutMode,
                         onColorModeChange = vm::setPdfColorMode,
@@ -252,6 +258,11 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         onProgressChanged = { ch, pg, total -> vm.saveBookProgress(book.id, ch, pg, total) },
                         onAddBookmark = { ch, pg, lbl, snip -> vm.addBookmark(book.id, ch, pg, lbl, snip) },
                         onDeleteBookmark = vm::deleteBookmark,
+                        onAddHighlight = { ch, pIdx, chTitle, quote, note, color ->
+                            vm.addHighlight(book.id, ch, pIdx, chTitle, quote, note, color)
+                        },
+                        onDeleteHighlight = vm::deleteHighlight,
+                        onShareQuoteToChat = { quote, note -> vm.shareQuoteToBookChat(book, quote, note) },
                         onRecordReadingSeconds = vm::recordReadingSeconds,
                         onOpenMusic = { showAudioSheet = true },
                         isMusicPlaying = audioState.isPlaying,

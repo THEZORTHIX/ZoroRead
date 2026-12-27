@@ -1,27 +1,27 @@
 # ZoroRead
 
-An Android book reader with an auto-updating free library, local PDF/EPUB/TXT uploads, and per-book discussion chat rooms. Built by **@I914900HX**.
+[![Latest Release](https://img.shields.io/github/v/release/THEZORTHIX/ZoroRead?color=f2b66d&label=Download%20APK)](https://github.com/THEZORTHIX/ZoroRead/releases/latest)
 
-## Modules
-- **`:app`** — Jetpack Compose reader app (Room, Ktor WebSockets, Coil 3, native `PdfRenderer`, pure-Kotlin EPUB parser)
-- **`:catalog`** — Pure Kotlin client for **Project Gutenberg (Gutendex)** (70,000+ free books) and **Open Library**
-- **`chat-server/`** — Lightweight Python FastAPI WebSocket server with SQLite message history, spoiler tags, reply support, anti-spam rate limiting, and report storage (ready to deploy on Render/Railway free tier)
+An Android book reader with a free auto-updating library, local PDF/EPUB/TXT uploads, built-in reading music, read-along buddy rooms, and social profiles. Made with love by **Ayush (@I914900HX)**.
 
-## Included Features (v0.1.0)
-- **Local uploads**: Import your own `.pdf`, `.epub`, or `.txt` files into offline app storage.
-- **EPUB / TXT reader**: Night, Sepia, Paper, and AMOLED themes, font size & line spacing sliders, Serif/Sans toggle, chapters TOC, bookmarks, and auto-saved progress.
-- **PDF reader**: Pinch-to-zoom, page slider, night color-inversion filter, bookmarks, and auto-saved page progress.
-- **Free auto-updating library**: Browse and search Project Gutenberg by topic or keyword and download EPUB/TXT straight into your offline shelf.
-- **Book discussion rooms**: General Lounge + per-book chat rooms with spoiler blur toggle, replies, local block list, and spam/abuse reporting. Works in local mode immediately or live online once connected to `chat-server/`.
+## Download
+Grab the latest signed APK (~1.9 MB) from **[Releases](https://github.com/THEZORTHIX/ZoroRead/releases/latest)**. Future updates install directly inside the app via **Settings → Check for Updates**.
 
-## Deploying the live chat server (free)
-1. Push this repo to GitHub.
-2. Create a new Web Service on **Render** (uses `render.yaml`) or **Railway** pointing at `chat-server/`.
-3. Copy your deployed URL (e.g. `https://zororead-chat.onrender.com`) into **ZoroRead → Settings → Server URL** and enable **Connect Live Chat Server**.
+## Features (v1.0.0)
+- **Local Book Uploads**: Import your own `.pdf`, `.epub`, or `.txt` files for permanent offline reading.
+- **EPUB / TXT Reader**: Night, Sepia, Paper, and AMOLED themes, font size & line spacing, Serif/Sans toggle, chapters TOC, bookmarks, **quote highlights & notes**, **shareable PNG quote cards**, **tap-to-define dictionary**, **in-book search**, and **Read Aloud (TTS)** with speed & sleep timer.
+- **PDF Reader**: **Single Page** (swipe left/right), **Two-Page Spread**, and **Continuous Scroll** modes, Original/Night/Sepia color filters, LRU page caching, edge-tap turns, jump-to-page, rotate landscape, keep-screen-on, and **page notes + PNG quote cards**.
+- **Free Library**: Fast **Open Library + Project Gutenberg** search (live as you type), topic chips, **EPUB / PDF / Free Only** format filters, and **Relevance / Popular / A–Z / Newest / Oldest** sorting.
+- **Reading Music & Local MP3**: 8 synthesized polyphonic ambient tracks (*Midnight Piano, Cozy Lo-Fi, Celestial Harp, Warm Strings, Singing Bowl, Music Box, Sleep Drone, Window Rain*) plus **local MP3 playback** with Play/Pause/Stop controls.
+- **Book Chat Rooms & Buddy Sync**: General Lounge, per-book rooms, private invite-code rooms, ephemeral auto-delete rooms, saved local chat timelines, spoiler blur tags, replies, **Read-Along Buddy Sync**, and **synced room reading music**.
+- **Social Profiles & Temporary Book Drops**: `@handle` profiles, private account follow requests, 1-on-1 DMs, activity bell, and **temporary PDF/EPUB drops** that auto-delete from the server once downloaded.
+- **Backup & Security**: Google Drive / file JSON backup, **AES-256-GCM password-encrypted** cloud backups, optional Supabase Auth, `banned_users` enforcement, and **6 app themes**.
 
-Run locally for testing:
-```bash
-cd chat-server
-pip install -r requirements.txt
-uvicorn main:app --host 0.0.0.0 --port 8000
-```
+## Project Structure
+- **`:app`** — Jetpack Compose Android app (Room, Ktor, Coil 3, native `PdfRenderer`, pure-Kotlin EPUB parser, PCM audio engine)
+- **`:catalog`** — Pure Kotlin client for Open Library and Project Gutenberg (Gutendex)
+- **`supabase/`** — SQL schemas for chat rooms, social profiles, strict RLS upgrade, and temporary `book-drops` storage
+- **`chat-server/`** — Optional self-hosted Python FastAPI WebSocket alternative
+
+## Credits
+Built by **Ayush (@I914900HX)** — reach out on Telegram if you run into any issue!
