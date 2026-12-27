@@ -2,9 +2,12 @@ package com.zororead.app.ui
 
 import android.app.Application
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.zororead.app.ZoroReadApp
+import com.zororead.app.data.audio.AmbientTrack
+import com.zororead.app.data.audio.AudioPlayerState
 import com.zororead.app.data.auth.AuthSessionState
 import com.zororead.app.data.backup.BackupCrypto
 import com.zororead.app.data.backup.BackupManager
@@ -19,6 +22,7 @@ import com.zororead.app.data.db.ChatRoomEntity
 import com.zororead.app.data.db.ChatRoomSummary
 import com.zororead.app.data.db.HighlightEntity
 import com.zororead.app.data.db.SavedChatArchiveEntity
+import com.zororead.app.data.dictionary.DictionaryEntry
 import com.zororead.app.data.prefs.PdfColorMode
 import com.zororead.app.data.prefs.PdfLayoutMode
 import com.zororead.app.data.prefs.ReaderPrefsState
@@ -27,6 +31,7 @@ import com.zororead.app.data.social.CloudBackupRow
 import com.zororead.app.data.social.FollowRow
 import com.zororead.app.data.social.UserProfileRow
 import com.zororead.app.data.stats.ReadingStatsState
+import com.zororead.app.data.transfer.BookTransferRow
 import com.zororead.app.data.update.ApkUpdateInstaller
 import com.zororead.app.data.update.AppUpdateChecker
 import com.zororead.app.data.update.UpdateCheckResult
@@ -124,6 +129,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val chatStatus: StateFlow<ChatConnectionStatus> = app.supabase.status
     val authSession: StateFlow<AuthSessionState> = app.auth.session
     val readingStats: StateFlow<ReadingStatsState> = app.readingStats.state
+    val audioState: StateFlow<AudioPlayerState> = app.audioEngine.state
+
+    private val _incomingTransfers = MutableStateFlow<List<BookTransferRow>>(emptyList())
+    val incomingTransfers: StateFlow<List<BookTransferRow>> = _incomingTransfers.asStateFlow()
+    private val _isUploadingTransfer = MutableStateFlow(false)
+    val isUploadingTransfer: StateFlow<Boolean> = _isUploadingTransfer.asStateFlow()
+    private val _downloadingTransferId = MutableStateFlow<String?>(null)
+    val downloadingTransferId: StateFlow<String?> = _downloadingTransferId.asStateFlow()
+    private val _transferProgress = MutableStateFlow(0f)
+    val transferProgress: StateFlow<Float> = _transferProgress.asStateFlow()
+    private val _finishedBookCelebration = MutableStateFlow<BookEntity?>(null)
+    val finishedBookCelebration: StateFlow<BookEntity?> = _finishedBookCelebration.asStateFlow()
+    private val celebratedBookIds = mutableSetOf<String>()
 
     private val _isAuthBusy = MutableStateFlow(false)
     val isAuthBusy: StateFlow<Boolean> = _isAuthBusy.asStateFlow()
@@ -207,6 +225,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshPublicRooms()
         syncMyProfile()
         refreshSocial()
+        refreshIncomingTransfers()
         checkForUpdates(manual = false)
     }
 
@@ -501,9 +520,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveBookProgress(bookId: String, chapter: Int, page: Int, totalPages: Int) {
         val safeTotal = totalPages.coerceAtLeast(1)
         val pct = (((page + 1).toFloat() / safeTotal.toFloat()) * 100f).toInt().coerceIn(0, 100)
-        val prevPage = _activeBook.value?.currentPage ?: page
+        val prevBook = _activeBook.value
+        val prevPage = prevBook?.currentPage ?: page
+        val prevPct = prevBook?.progressPercent ?: pct
         if (page != prevPage) {
             app.readingStats.incrementPageTurn()
+        }
+        if (pct == 100 && prevPct < 100 && safeTotal >= 2 && celebratedBookIds.add(bookId)) {
+            _finishedBookCelebration.value = prevBook?.copy(progressPercent = 100)
         }
         viewModelScope.launch {
             dao.updateProgress(
@@ -912,6 +936,97 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Preferences ----
     fun setAppThemeId(id: String) = app.prefs.setAppThemeId(id)
     fun setShowWelcomeScreen(enabled: Boolean) = app.prefs.setShowWelcomeScreen(enabled)
+    fun setDailyGoalMinutes(minutes: Int) = app.prefs.setDailyGoalMinutes(minutes)
+    fun dismissFinishedCelebration() { _finishedBookCelebration.value = null }
+
+    // ---- Reading Music & Local MP3 ----
+    fun playAmbientTrack(track: AmbientTrack) = app.audioEngine.playAmbient(track)
+    fun setAudioVolume(volume: Float) = app.audioEngine.setVolume(volume)
+    fun stopAudio() = app.audioEngine.stop()
+    fun playLocalMp3Uri(uri: Uri) {
+        val name = runCatching {
+            app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull() ?: "Local Audio"
+        app.audioEngine.playLocalMp3(app, uri, name)
+        showToast("Playing: $name")
+    }
+
+    // ---- Tap-to-Define Dictionary ----
+    fun defineWord(word: String, onResult: (Result<DictionaryEntry>) -> Unit) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                app.dictionary.define(word)
+            }
+            onResult(res)
+        }
+    }
+
+    // ---- Temporary Book Drop (Send PDF/EPUB -> Friend Downloads -> Auto-Delete from Server) ----
+    fun refreshIncomingTransfers() {
+        val p = app.prefs.state.value
+        if (!p.isSupabaseReady) return
+        viewModelScope.launch {
+            val list = app.bookTransfer.fetchIncoming(p.activeSupabaseUrl, p.activeSupabaseKey, p.userHandle)
+            _incomingTransfers.value = list
+        }
+    }
+
+    fun sendBookDropToFriend(book: BookEntity, recipientHandle: String, onDone: (Boolean) -> Unit) {
+        val p = app.prefs.state.value
+        if (!p.isSupabaseReady || _isUploadingTransfer.value) {
+            onDone(false)
+            return
+        }
+        viewModelScope.launch {
+            _isUploadingTransfer.value = true
+            showToast("Uploading \"${book.title}\" temporarily...")
+            val res = app.bookTransfer.uploadBookDrop(
+                baseUrl = p.activeSupabaseUrl,
+                anonKey = p.activeSupabaseKey,
+                book = book,
+                senderId = p.deviceId,
+                senderHandle = p.userHandle,
+                senderName = p.chatDisplayName,
+                recipientHandle = recipientHandle
+            )
+            _isUploadingTransfer.value = false
+            res.onSuccess { row ->
+                showToast("Sent to @${row.recipientHandle}! Deletes automatically once downloaded.")
+                onDone(true)
+            }.onFailure { err ->
+                showToast("Send failed: ${err.message}")
+                onDone(false)
+            }
+        }
+    }
+
+    fun downloadAndDeleteBookDrop(transfer: BookTransferRow) {
+        val p = app.prefs.state.value
+        if (_downloadingTransferId.value != null) return
+        viewModelScope.launch {
+            _downloadingTransferId.value = transfer.id
+            _transferProgress.value = 0f
+            val res = app.bookTransfer.downloadAndAutoDelete(
+                context = app,
+                baseUrl = p.activeSupabaseUrl,
+                anonKey = p.activeSupabaseKey,
+                transfer = transfer
+            ) { prog ->
+                _transferProgress.value = prog
+            }
+            _downloadingTransferId.value = null
+            _transferProgress.value = 0f
+            res.onSuccess { entity ->
+                dao.upsertBook(entity)
+                _incomingTransfers.value = _incomingTransfers.value.filterNot { it.id == transfer.id }
+                showToast("Saved offline & deleted from server!")
+                openBook(entity)
+            }.onFailure { err ->
+                showToast("Transfer failed: ${err.message}")
+            }
+        }
+    }
 
     fun openDirectMessage(target: UserProfileRow) {
         val p = app.prefs.state.value
@@ -1406,6 +1521,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         roomPollJob?.cancel()
+        app.audioEngine.stop()
         super.onCleared()
     }
 

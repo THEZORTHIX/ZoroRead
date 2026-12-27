@@ -34,7 +34,9 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -135,9 +137,13 @@ private val StarterClassics = listOf(
 fun LibraryScreen(
     books: List<BookEntity>,
     readingStats: ReadingStatsState = ReadingStatsState(),
+    dailyGoalMinutes: Int = 15,
+    isMusicPlaying: Boolean = false,
     onImportClick: () -> Unit,
+    onOpenMusic: () -> Unit = {},
     onOpenBook: (BookEntity) -> Unit,
     onOpenBookChat: (BookEntity) -> Unit,
+    onSendBookDrop: (BookEntity) -> Unit = {},
     onToggleFavorite: (BookEntity) -> Unit,
     onDeleteBook: (BookEntity) -> Unit,
     onDownloadStarter: (CatalogBook) -> Unit = {},
@@ -170,19 +176,34 @@ fun LibraryScreen(
                     Text("ZoroRead", style = MaterialTheme.typography.displaySmall, color = ZoroReadColors.TextPrimary)
                     Text("By @I914900HX", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent)
                 }
-                InkSurface(
-                    shape = RoundedCornerShape(50),
-                    color = ZoroReadColors.AccentSoft,
-                    borderColor = ZoroReadColors.Accent.copy(alpha = 0.5f),
-                    onClick = onImportClick
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    InkSurface(
+                        shape = CircleShape,
+                        color = if (isMusicPlaying) ZoroReadColors.AccentSoft else ZoroReadColors.Card,
+                        borderColor = if (isMusicPlaying) ZoroReadColors.Accent else ZoroReadColors.Border,
+                        onClick = onOpenMusic
                     ) {
-                        Icon(Icons.Rounded.UploadFile, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Upload PDF/EPUB", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent, fontWeight = FontWeight.Bold)
+                        Icon(
+                            Icons.Rounded.MusicNote,
+                            "Reading Music",
+                            tint = ZoroReadColors.Accent,
+                            modifier = Modifier.padding(9.dp).size(18.dp)
+                        )
+                    }
+                    InkSurface(
+                        shape = RoundedCornerShape(50),
+                        color = ZoroReadColors.AccentSoft,
+                        borderColor = ZoroReadColors.Accent.copy(alpha = 0.5f),
+                        onClick = onImportClick
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.UploadFile, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Upload", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -210,6 +231,22 @@ fun LibraryScreen(
                             Text("Pages", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                         }
                     }
+                }
+                Spacer(Modifier.height(6.dp))
+                val goalPct = (readingStats.todayMinutes.toFloat() / dailyGoalMinutes.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        if (goalPct >= 1f) "Daily goal complete! (${readingStats.todayMinutes}/${dailyGoalMinutes}m)"
+                        else "Daily goal: ${readingStats.todayMinutes}/${dailyGoalMinutes} min",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (goalPct >= 1f) ZoroReadColors.Success else ZoroReadColors.TextSecondary
+                    )
+                    LinearProgressIndicator(
+                        progress = { goalPct },
+                        modifier = Modifier.fillMaxWidth().height(4.dp),
+                        color = if (goalPct >= 1f) ZoroReadColors.Success else ZoroReadColors.Accent,
+                        trackColor = ZoroReadColors.CardAlt
+                    )
                 }
             }
             if (continueBook != null) {
@@ -372,19 +409,22 @@ fun LibraryScreen(
                             )
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            IconButton(onClick = { onOpenBookChat(book) }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Rounded.Forum, "Discuss book", tint = ZoroReadColors.Accent, modifier = Modifier.size(18.dp))
+                            IconButton(onClick = { onOpenBookChat(book) }, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Rounded.Forum, "Discuss book", tint = ZoroReadColors.Accent, modifier = Modifier.size(17.dp))
                             }
-                            IconButton(onClick = { onToggleFavorite(book) }, modifier = Modifier.size(34.dp)) {
+                            IconButton(onClick = { onSendBookDrop(book) }, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Rounded.Send, "Send to friend", tint = ZoroReadColors.Success, modifier = Modifier.size(16.dp))
+                            }
+                            IconButton(onClick = { onToggleFavorite(book) }, modifier = Modifier.size(30.dp)) {
                                 Icon(
                                     if (book.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                     "Favorite",
                                     tint = if (book.isFavorite) Color(0xFFFF6B9D) else ZoroReadColors.TextMuted,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
-                            IconButton(onClick = { onDeleteBook(book) }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Rounded.DeleteOutline, "Remove", tint = ZoroReadColors.TextMuted, modifier = Modifier.size(18.dp))
+                            IconButton(onClick = { onDeleteBook(book) }, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Rounded.DeleteOutline, "Remove", tint = ZoroReadColors.TextMuted, modifier = Modifier.size(17.dp))
                             }
                         }
                     }
@@ -967,6 +1007,7 @@ fun SettingsScreen(
     onPullCloudBackup: (handle: String, password: String) -> Unit,
     onReaderThemeChange: (ReaderTheme) -> Unit,
     onAppThemeChange: (String) -> Unit = {},
+    onDailyGoalChange: (Int) -> Unit = {},
     onToggleWelcomeScreen: (Boolean) -> Unit = {},
     onShareApp: () -> Unit = {},
     onUnblock: (String) -> Unit
@@ -1202,6 +1243,32 @@ fun SettingsScreen(
 
         item {
             InkSurface(shape = RoundedCornerShape(20.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Daily Reading Goal", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(listOf(10, 15, 30, 60)) { mins ->
+                            val selected = prefs.dailyGoalMinutes == mins
+                            InkSurface(
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) ZoroReadColors.AccentSoft else ZoroReadColors.CardAlt,
+                                borderColor = if (selected) ZoroReadColors.Accent else ZoroReadColors.Border,
+                                onClick = { onDailyGoalChange(mins) }
+                            ) {
+                                Text(
+                                    "${mins} min/day",
+                                    color = if (selected) ZoroReadColors.Accent else ZoroReadColors.TextSecondary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            InkSurface(shape = RoundedCornerShape(20.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1225,7 +1292,7 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.Info, null, tint = ZoroReadColors.Accent)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("ZoroRead v0.8.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text("ZoroRead v0.9.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
                         Text("Made with love by Ayush (@I914900HX) • Tap to share app", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                     }
                 }

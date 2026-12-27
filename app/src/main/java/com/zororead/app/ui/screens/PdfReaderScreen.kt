@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -99,6 +100,7 @@ import com.zororead.app.data.prefs.PdfLayoutMode
 import com.zororead.app.ui.theme.InkSurface
 import com.zororead.app.ui.theme.ZoroReadColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -121,6 +123,9 @@ fun PdfReaderScreen(
     onProgressChanged: (chapter: Int, page: Int, totalPages: Int) -> Unit,
     onAddBookmark: (chapter: Int, page: Int, label: String, snippet: String?) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
+    onRecordReadingSeconds: (Int) -> Unit = {},
+    onOpenMusic: () -> Unit = {},
+    isMusicPlaying: Boolean = false,
     onOpenChat: () -> Unit
 ) {
     val context = LocalContext.current
@@ -147,6 +152,14 @@ fun PdfReaderScreen(
     val renderMutex = remember(book.id) { Mutex() }
     val bitmapCache = remember(book.id) {
         object : LruCache<Int, Bitmap>(16) {}
+    }
+
+    // Track PDF reading time every 15s for streaks & daily goals
+    LaunchedEffect(book.id) {
+        while (true) {
+            delay(15_000L)
+            onRecordReadingSeconds(15)
+        }
     }
 
     // Keep Screen On flag
@@ -472,6 +485,13 @@ fun PdfReaderScreen(
                         "Page ${currentPage + 1} of $pageCount (tap to jump)"
                     }
                     Text(label, style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent)
+                }
+                IconButton(onClick = onOpenMusic) {
+                    Icon(
+                        Icons.Rounded.MusicNote,
+                        "Reading Music",
+                        tint = if (isMusicPlaying) ZoroReadColors.Accent else ZoroReadColors.TextPrimary
+                    )
                 }
                 IconButton(onClick = {
                     isLandscape = !isLandscape

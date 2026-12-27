@@ -42,6 +42,8 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -90,9 +92,11 @@ import com.zororead.app.data.books.ParsedBook
 import com.zororead.app.data.db.BookEntity
 import com.zororead.app.data.db.BookmarkEntity
 import com.zororead.app.data.db.HighlightEntity
+import com.zororead.app.data.dictionary.DictionaryEntry
 import com.zororead.app.data.prefs.ReaderPrefsState
 import com.zororead.app.data.prefs.ReaderTheme
 import com.zororead.app.ui.theme.palette
+import com.zororead.app.ui.util.QuoteCardGenerator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -136,6 +140,9 @@ fun EpubReaderScreen(
     onDeleteHighlight: (Long) -> Unit = {},
     onShareQuoteToChat: (quote: String, note: String?) -> Unit = { _, _ -> },
     onRecordReadingSeconds: (Int) -> Unit = {},
+    onDefineWord: (word: String, onResult: (Result<DictionaryEntry>) -> Unit) -> Unit = { _, _ -> },
+    onOpenMusic: () -> Unit = {},
+    isMusicPlaying: Boolean = false,
     onOpenChat: () -> Unit,
     onThemeChange: (ReaderTheme) -> Unit,
     onFontSizeChange: (Float) -> Unit,
@@ -431,25 +438,33 @@ fun EpubReaderScreen(
                     Text(book.title, style = MaterialTheme.typography.titleMedium, color = pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Chapter ${safeChapter + 1} of $chapterCount", style = MaterialTheme.typography.labelSmall, color = pal.textMuted)
                 }
+                IconButton(onClick = onOpenMusic) {
+                    Icon(
+                        Icons.Rounded.MusicNote,
+                        "Reading Music",
+                        tint = if (isMusicPlaying) pal.accent else pal.textMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 IconButton(onClick = { showSearchSheet = true }) {
-                    Icon(Icons.Rounded.Search, "Search in book", tint = pal.accent, modifier = Modifier.size(21.dp))
+                    Icon(Icons.Rounded.Search, "Search in book", tint = pal.accent, modifier = Modifier.size(20.dp))
                 }
                 IconButton(onClick = { showTtsBar = !showTtsBar }) {
                     Icon(
                         Icons.Rounded.Headphones,
                         "Read aloud",
                         tint = if (showTtsBar || isSpeaking) pal.accent else pal.textMuted,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 IconButton(onClick = {
                     val snippet = activeChapter?.paragraphs?.firstOrNull()?.take(80)
                     onAddBookmark(safeChapter, safeChapter, activeChapter?.title ?: "Ch ${safeChapter + 1}", snippet)
                 }) {
-                    Icon(Icons.Rounded.BookmarkAdd, "Bookmark", tint = pal.accent, modifier = Modifier.size(21.dp))
+                    Icon(Icons.Rounded.BookmarkAdd, "Bookmark", tint = pal.accent, modifier = Modifier.size(20.dp))
                 }
                 IconButton(onClick = onOpenChat) {
-                    Icon(Icons.Rounded.Forum, "Book Chat", tint = pal.accent, modifier = Modifier.size(21.dp))
+                    Icon(Icons.Rounded.Forum, "Book Chat", tint = pal.accent, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -600,10 +615,14 @@ fun EpubReaderScreen(
         }
     }
 
-    // Highlight / Quote Note Dialog
+    // Highlight / Quote Note / Dictionary / Quote Card Dialog
     highlightCandidate?.let { (paraIdx, quote) ->
         var noteText by remember { mutableStateOf("") }
         var selectedColor by remember { mutableStateOf("AMBER") }
+        var wordToDefine by remember {
+            mutableStateOf(quote.split(Regex("\\s+")).firstOrNull { it.length >= 5 }?.replace(Regex("[^A-Za-z]"), "").orEmpty())
+        }
+        var definitionText by remember { mutableStateOf<String?>(null) }
         Dialog(onDismissRequest = { highlightCandidate = null }) {
             Column(
                 modifier = Modifier
@@ -611,9 +630,9 @@ fun EpubReaderScreen(
                     .clip(RoundedCornerShape(22.dp))
                     .background(pal.surface)
                     .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Highlight & Note", style = MaterialTheme.typography.headlineSmall, color = pal.text)
+                Text("Highlight, Note & Define", style = MaterialTheme.typography.headlineSmall, color = pal.text)
                 Text(
                     "\"${quote.take(180)}${if (quote.length > 180) "..." else ""}\"",
                     style = MaterialTheme.typography.bodyMedium,
@@ -636,21 +655,71 @@ fun EpubReaderScreen(
                     value = noteText,
                     onValueChange = { noteText = it },
                     label = { Text("Add a note (optional)") },
-                    maxLines = 3,
+                    maxLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = wordToDefine,
+                        onValueChange = { wordToDefine = it },
+                        label = { Text("Define word") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        definitionText = "Looking up..."
+                        onDefineWord(wordToDefine) { res ->
+                            definitionText = res.fold(
+                                onSuccess = { e ->
+                                    buildString {
+                                        append(e.word)
+                                        e.phonetic?.let { append(" ($it)") }
+                                        e.partOfSpeech?.let { append(" • $it") }
+                                        append("\n${e.definition}")
+                                    }
+                                },
+                                onFailure = { it.message ?: "Not found" }
+                            )
+                        }
+                    }) {
+                        Text("Define", color = pal.accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+                definitionText?.let { def ->
+                    Text(
+                        def,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = pal.text,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(pal.background)
+                            .padding(8.dp)
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = {
-                        onShareQuoteToChat(quote.take(300), noteText.takeIf { it.isNotBlank() })
-                        highlightCandidate = null
-                    }) {
-                        Icon(Icons.Rounded.Share, null, tint = pal.accent, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Share to Chat", color = pal.accent)
+                    Row {
+                        IconButton(onClick = {
+                            QuoteCardGenerator.shareQuoteCard(
+                                context = context,
+                                quote = quote,
+                                bookTitle = book.title,
+                                author = book.author,
+                                note = noteText.takeIf { it.isNotBlank() }
+                            )
+                        }) {
+                            Icon(Icons.Rounded.Image, "Share Quote Card", tint = pal.accent)
+                        }
+                        IconButton(onClick = {
+                            onShareQuoteToChat(quote.take(300), noteText.takeIf { it.isNotBlank() })
+                            highlightCandidate = null
+                        }) {
+                            Icon(Icons.Rounded.Forum, "Share to Book Chat", tint = pal.accent)
+                        }
                     }
                     Row {
                         TextButton(onClick = { highlightCandidate = null }) { Text("Cancel", color = pal.textMuted) }
@@ -836,6 +905,17 @@ fun EpubReaderScreen(
                                         Text("Note: ${hl.note}", color = pal.textMuted, style = MaterialTheme.typography.labelSmall)
                                     }
                                     Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                        IconButton(onClick = {
+                                            QuoteCardGenerator.shareQuoteCard(
+                                                context = context,
+                                                quote = hl.quoteText,
+                                                bookTitle = book.title,
+                                                author = book.author,
+                                                note = hl.note
+                                            )
+                                        }, modifier = Modifier.size(30.dp)) {
+                                            Icon(Icons.Rounded.Image, "Share Quote Card", tint = pal.accent, modifier = Modifier.size(16.dp))
+                                        }
                                         IconButton(onClick = { onShareQuoteToChat(hl.quoteText.take(300), hl.note) }, modifier = Modifier.size(30.dp)) {
                                             Icon(Icons.Rounded.Share, "Share to Chat", tint = pal.accent, modifier = Modifier.size(16.dp))
                                         }

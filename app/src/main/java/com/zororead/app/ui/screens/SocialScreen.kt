@@ -23,16 +23,21 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -55,9 +60,11 @@ import com.zororead.app.data.prefs.ReaderPrefsState
 import com.zororead.app.data.social.FollowRow
 import com.zororead.app.data.social.UserProfileRow
 import com.zororead.app.data.stats.ReadingStatsState
+import com.zororead.app.data.transfer.BookTransferRow
 import com.zororead.app.ui.theme.InkSurface
 import com.zororead.app.ui.theme.ZoroReadColors
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SocialScreen(
     prefs: ReaderPrefsState,
@@ -66,6 +73,9 @@ fun SocialScreen(
     currentlyReadingPct: Int,
     readingStats: ReadingStatsState = ReadingStatsState(),
     incomingRequests: List<FollowRow>,
+    incomingTransfers: List<BookTransferRow> = emptyList(),
+    downloadingTransferId: String? = null,
+    transferProgress: Float = 0f,
     followers: List<FollowRow>,
     following: List<FollowRow>,
     directory: List<UserProfileRow>,
@@ -75,13 +85,16 @@ fun SocialScreen(
     onSaveProfile: (name: String, handle: String, bio: String, isPrivate: Boolean) -> Unit,
     onAcceptRequest: (FollowRow) -> Unit,
     onDeclineRequest: (FollowRow) -> Unit,
+    onDownloadTransfer: (BookTransferRow) -> Unit = {},
     onFollowTarget: (UserProfileRow) -> Unit,
     onUnfollowTarget: (FollowRow) -> Unit,
     onMessageTarget: (UserProfileRow) -> Unit = {}
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
+    var showActivitySheet by remember { mutableStateOf(false) }
     var listModalTitle by remember { mutableStateOf<String?>(null) }
     var listModalRows by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    val badgeCount = incomingRequests.size + incomingTransfers.size
 
     val followingByTarget = remember(following) { following.associateBy { it.targetId } }
 
@@ -97,8 +110,24 @@ fun SocialScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Community", style = MaterialTheme.typography.displaySmall, color = ZoroReadColors.TextPrimary)
-                IconButton(onClick = onRefresh) {
-                    Icon(Icons.Rounded.Refresh, "Refresh", tint = ZoroReadColors.Accent)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { showActivitySheet = true }) {
+                        Box {
+                            Icon(Icons.Rounded.Notifications, "Activity", tint = ZoroReadColors.Accent)
+                            if (badgeCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .align(Alignment.TopEnd)
+                                        .clip(CircleShape)
+                                        .background(ZoroReadColors.Danger)
+                                )
+                            }
+                        }
+                    }
+                    IconButton(onClick = onRefresh) {
+                        Icon(Icons.Rounded.Refresh, "Refresh", tint = ZoroReadColors.Accent)
+                    }
                 }
             }
         }
@@ -210,6 +239,41 @@ fun SocialScreen(
                         Text("Today: ${readingStats.todayMinutes}m", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                         Text("Total: ${readingStats.totalMinutes}m", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                         Text("${readingStats.totalPagesRead} pages", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                    }
+                }
+            }
+        }
+
+        // Incoming Shared Books (Temporary Server Drop -> Auto-Delete on Download)
+        if (incomingTransfers.isNotEmpty()) {
+            item {
+                Text(
+                    "SHARED BOOKS FOR YOU (${incomingTransfers.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ZoroReadColors.Success,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            items(incomingTransfers, key = { "tr_${it.id}" }) { tr ->
+                val isDl = downloadingTransferId == tr.id
+                InkSurface(shape = RoundedCornerShape(18.dp), borderColor = ZoroReadColors.Success.copy(alpha = 0.45f)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.CloudDownload, null, tint = ZoroReadColors.Success)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(tr.title, style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("From @${tr.senderHandle} • ${tr.format} • Deletes from server after download", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                            }
+                            Button(
+                                onClick = { onDownloadTransfer(tr) },
+                                enabled = downloadingTransferId == null,
+                                colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Success, contentColor = Color(0xFF0A1610))
+                            ) { Text(if (isDl) "..." else "Get", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+                        }
+                        if (isDl) {
+                            LinearProgressIndicator(progress = { transferProgress }, modifier = Modifier.fillMaxWidth(), color = ZoroReadColors.Success)
+                        }
                     }
                 }
             }
@@ -347,6 +411,45 @@ fun SocialScreen(
                                 Text(if (user.isPrivate) "Request" else "Follow", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showActivitySheet) {
+        ModalBottomSheet(onDismissRequest = { showActivitySheet = false }, containerColor = ZoroReadColors.Card) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 30.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Activity & Notifications", style = MaterialTheme.typography.headlineSmall, color = ZoroReadColors.TextPrimary)
+                if (incomingRequests.isEmpty() && incomingTransfers.isEmpty() && followers.isEmpty()) {
+                    Text("All caught up! New follow requests & shared books will appear here.", color = ZoroReadColors.TextSecondary, modifier = Modifier.padding(vertical = 16.dp))
+                } else {
+                    incomingTransfers.forEach { tr ->
+                        InkSurface(shape = RoundedCornerShape(14.dp), color = ZoroReadColors.CardAlt) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.CloudDownload, null, tint = ZoroReadColors.Success)
+                                Spacer(Modifier.width(8.dp))
+                                Text("@${tr.senderHandle} sent \"${tr.title}\"", style = MaterialTheme.typography.bodyMedium, color = ZoroReadColors.TextPrimary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                TextButton(onClick = { showActivitySheet = false; onDownloadTransfer(tr) }) {
+                                    Text("Get", color = ZoroReadColors.Success, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                    incomingRequests.forEach { req ->
+                        InkSurface(shape = RoundedCornerShape(14.dp), color = ZoroReadColors.CardAlt) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("@${req.followerHandle} wants to follow you", style = MaterialTheme.typography.bodyMedium, color = ZoroReadColors.TextPrimary, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { onAcceptRequest(req) }) { Icon(Icons.Rounded.Check, "Accept", tint = ZoroReadColors.Success) }
+                                IconButton(onClick = { onDeclineRequest(req) }) { Icon(Icons.Rounded.Close, "Decline", tint = ZoroReadColors.Danger) }
+                            }
+                        }
+                    }
+                    followers.take(5).forEach { f ->
+                        Text("• ${f.followerName} (@${f.followerHandle}) follows you", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                     }
                 }
             }

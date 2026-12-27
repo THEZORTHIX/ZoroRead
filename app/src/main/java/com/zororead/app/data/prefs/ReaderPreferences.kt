@@ -41,6 +41,7 @@ data class ReaderPrefsState(
     val userBio: String = "",
     val isPrivateAccount: Boolean = true,
     val showWelcomeScreen: Boolean = true,
+    val dailyGoalMinutes: Int = 15,
     val lastBackupAt: Long = 0L,
     val deviceId: String = "",
     val supabaseUrlOverride: String = "",
@@ -96,6 +97,7 @@ class ReaderPreferences(context: Context) {
             userBio = prefs.getString("user_bio", "").orEmpty(),
             isPrivateAccount = prefs.getBoolean("is_private_account", true),
             showWelcomeScreen = prefs.getBoolean("show_welcome", true),
+            dailyGoalMinutes = prefs.getInt("daily_goal_min", 15),
             lastBackupAt = prefs.getLong("last_backup_at", 0L),
             deviceId = savedDevice,
             supabaseUrlOverride = prefs.getString("sb_url", "").orEmpty(),
@@ -191,6 +193,12 @@ class ReaderPreferences(context: Context) {
     fun setShowWelcomeScreen(enabled: Boolean) {
         prefs.edit().putBoolean("show_welcome", enabled).apply()
         _state.value = _state.value.copy(showWelcomeScreen = enabled)
+    }
+
+    fun setDailyGoalMinutes(minutes: Int) {
+        val safe = minutes.coerceIn(5, 240)
+        prefs.edit().putInt("daily_goal_min", safe).apply()
+        _state.value = _state.value.copy(dailyGoalMinutes = safe)
     }
 
     fun setSupabaseCredentials(url: String, anonKey: String) {

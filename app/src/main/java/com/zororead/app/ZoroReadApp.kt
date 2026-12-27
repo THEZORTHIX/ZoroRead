@@ -7,12 +7,15 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.request.crossfade
+import com.zororead.app.data.audio.ReadingAudioEngine
 import com.zororead.app.data.auth.SupabaseAuthClient
 import com.zororead.app.data.chat.SupabaseChatClient
 import com.zororead.app.data.db.ZoroReadDatabase
+import com.zororead.app.data.dictionary.DictionaryClient
 import com.zororead.app.data.prefs.ReaderPreferences
 import com.zororead.app.data.social.SupabaseSocialClient
 import com.zororead.app.data.stats.ReadingStatsStore
+import com.zororead.app.data.transfer.BookTransferClient
 import com.zororead.app.data.update.AppUpdateChecker
 import com.zororead.catalog.GutendexClient
 import com.zororead.catalog.OpenLibraryClient
@@ -37,6 +40,12 @@ class ZoroReadApp : Application(), SingletonImageLoader.Factory {
         private set
     lateinit var readingStats: ReadingStatsStore
         private set
+    lateinit var audioEngine: ReadingAudioEngine
+        private set
+    lateinit var dictionary: DictionaryClient
+        private set
+    lateinit var bookTransfer: BookTransferClient
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -54,6 +63,9 @@ class ZoroReadApp : Application(), SingletonImageLoader.Factory {
         auth = SupabaseAuthClient(this)
         updateChecker = AppUpdateChecker()
         readingStats = ReadingStatsStore(this)
+        audioEngine = ReadingAudioEngine()
+        dictionary = DictionaryClient()
+        bookTransfer = BookTransferClient()
     }
 
     // Fast memory + disk cache for book covers so scrolling feels instantaneous

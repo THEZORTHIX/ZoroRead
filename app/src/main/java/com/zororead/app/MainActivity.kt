@@ -43,6 +43,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,8 +64,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.zororead.app.data.db.BookEntity
 import com.zororead.app.ui.MainViewModel
 import com.zororead.app.ui.components.AuthDialog
+import com.zororead.app.ui.components.ReadingAudioSheet
 import com.zororead.app.ui.components.UpdateAvailableDialog
 import com.zororead.app.ui.screens.ChatRoomScreen
 import com.zororead.app.ui.screens.DiscoverScreen
@@ -111,6 +114,12 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
     val activeBookmarks by vm.activeBookmarks.collectAsState()
     val activeHighlights by vm.activeHighlights.collectAsState()
     val readingStats by vm.readingStats.collectAsState()
+    val audioState by vm.audioState.collectAsState()
+    val incomingTransfers by vm.incomingTransfers.collectAsState()
+    val isUploadingTransfer by vm.isUploadingTransfer.collectAsState()
+    val downloadingTransferId by vm.downloadingTransferId.collectAsState()
+    val transferProgress by vm.transferProgress.collectAsState()
+    val finishedBook by vm.finishedBookCelebration.collectAsState()
     val localRooms by vm.localRooms.collectAsState()
     val publicRemoteRooms by vm.publicRemoteRooms.collectAsState()
     val savedArchives by vm.savedArchives.collectAsState()
@@ -142,6 +151,8 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
 
     var currentTab by remember { mutableStateOf(ReadTab.LIBRARY) }
     var showAuthDialog by remember { mutableStateOf(false) }
+    var showAudioSheet by remember { mutableStateOf(false) }
+    var bookToSend by remember { mutableStateOf<BookEntity?>(null) }
     var showWelcome by remember { mutableStateOf(prefs.showWelcomeScreen) }
     val blockedLower = remember(blockedUsers) { blockedUsers.map { it.usernameLower }.toSet() }
 
@@ -161,6 +172,12 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) vm.restoreBackupFromUri(uri)
+    }
+
+    val mp3Picker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) vm.playLocalMp3Uri(uri)
     }
 
     BackHandler(enabled = activeArchive != null || activeRoom != null || activeBook != null || currentTab != ReadTab.LIBRARY) {
@@ -235,6 +252,9 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         onProgressChanged = { ch, pg, total -> vm.saveBookProgress(book.id, ch, pg, total) },
                         onAddBookmark = { ch, pg, lbl, snip -> vm.addBookmark(book.id, ch, pg, lbl, snip) },
                         onDeleteBookmark = vm::deleteBookmark,
+                        onRecordReadingSeconds = vm::recordReadingSeconds,
+                        onOpenMusic = { showAudioSheet = true },
+                        isMusicPlaying = audioState.isPlaying,
                         onOpenChat = { vm.openChatRoom(book.chatRoomId, book.title, bookId = book.id) }
                     )
                 } else {
@@ -253,6 +273,9 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         onDeleteHighlight = vm::deleteHighlight,
                         onShareQuoteToChat = { quote, note -> vm.shareQuoteToBookChat(book, quote, note) },
                         onRecordReadingSeconds = vm::recordReadingSeconds,
+                        onDefineWord = vm::defineWord,
+                        onOpenMusic = { showAudioSheet = true },
+                        isMusicPlaying = audioState.isPlaying,
                         onOpenChat = { vm.openChatRoom(book.chatRoomId, book.title, bookId = book.id) },
                         onThemeChange = vm::setReaderTheme,
                         onFontSizeChange = vm::setFontSize,
@@ -274,11 +297,15 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                     ReadTab.LIBRARY -> LibraryScreen(
                         books = books,
                         readingStats = readingStats,
+                        dailyGoalMinutes = prefs.dailyGoalMinutes,
+                        isMusicPlaying = audioState.isPlaying,
                         onImportClick = {
                             filePicker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "*/*"))
                         },
+                        onOpenMusic = { showAudioSheet = true },
                         onOpenBook = vm::openBook,
                         onOpenBookChat = { b -> vm.openChatRoom(b.chatRoomId, b.title, bookId = b.id) },
+                        onSendBookDrop = { b -> bookToSend = b },
                         onToggleFavorite = vm::toggleFavorite,
                         onDeleteBook = vm::deleteBook,
                         onDownloadStarter = { starter -> vm.downloadAndOpenCatalogBook(starter, "EPUB") },
@@ -321,15 +348,22 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                             currentlyReadingPct = latest?.progressPercent ?: 0,
                             readingStats = readingStats,
                             incomingRequests = incomingRequests,
+                            incomingTransfers = incomingTransfers,
+                            downloadingTransferId = downloadingTransferId,
+                            transferProgress = transferProgress,
                             followers = followers,
                             following = following,
                             directory = readerDirectory,
                             searchQuery = socialSearchQuery,
                             onSearchChange = vm::onSocialSearchChange,
-                            onRefresh = vm::refreshSocial,
+                            onRefresh = {
+                                vm.refreshSocial()
+                                vm.refreshIncomingTransfers()
+                            },
                             onSaveProfile = vm::saveMyProfile,
                             onAcceptRequest = vm::acceptFollowRequest,
                             onDeclineRequest = vm::removeFollow,
+                            onDownloadTransfer = vm::downloadAndDeleteBookDrop,
                             onFollowTarget = vm::followTarget,
                             onUnfollowTarget = vm::removeFollow,
                             onMessageTarget = vm::openDirectMessage
@@ -356,6 +390,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         onPullCloudBackup = vm::pullCloudBackupByHandle,
                         onReaderThemeChange = vm::setReaderTheme,
                         onAppThemeChange = vm::setAppThemeId,
+                        onDailyGoalChange = vm::setDailyGoalMinutes,
                         onToggleWelcomeScreen = vm::setShowWelcomeScreen,
                         onShareApp = {
                             val share = Intent(Intent.ACTION_SEND).apply {
@@ -415,7 +450,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                                             tint = if (selected) ZoroReadColors.Accent else ZoroReadColors.TextMuted,
                                             modifier = Modifier.size(21.dp)
                                         )
-                                        if (tab == ReadTab.SOCIAL && incomingRequests.isNotEmpty()) {
+                                        if (tab == ReadTab.SOCIAL && (incomingRequests.isNotEmpty() || incomingTransfers.isNotEmpty())) {
                                             Box(
                                                 modifier = Modifier
                                                     .size(8.dp)
@@ -555,6 +590,88 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                     }
                 }
             }
+        }
+
+        if (showAudioSheet) {
+            ReadingAudioSheet(
+                audioState = audioState,
+                onSelectAmbient = vm::playAmbientTrack,
+                onPickLocalMp3 = { mp3Picker.launch(arrayOf("audio/*")) },
+                onVolumeChange = vm::setAudioVolume,
+                onStop = vm::stopAudio,
+                onDismiss = { showAudioSheet = false }
+            )
+        }
+
+        bookToSend?.let { book ->
+            var recipientHandle by remember(book.id) { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { if (!isUploadingTransfer) bookToSend = null },
+                containerColor = ZoroReadColors.Card,
+                title = { Text("Send Book to Friend", color = ZoroReadColors.TextPrimary) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "\"${book.title}\" (${book.format}) uploads temporarily to the server and is automatically deleted the instant your friend downloads it.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ZoroReadColors.TextSecondary
+                        )
+                        OutlinedTextField(
+                            value = recipientHandle,
+                            onValueChange = { recipientHandle = it },
+                            label = { Text("Friend's @handle") },
+                            singleLine = true,
+                            enabled = !isUploadingTransfer,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            vm.sendBookDropToFriend(book, recipientHandle) { ok ->
+                                if (ok) bookToSend = null
+                            }
+                        },
+                        enabled = !isUploadingTransfer && recipientHandle.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF161310))
+                    ) { Text(if (isUploadingTransfer) "Uploading..." else "Send") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { bookToSend = null }, enabled = !isUploadingTransfer) {
+                        Text("Cancel", color = ZoroReadColors.TextSecondary)
+                    }
+                }
+            )
+        }
+
+        finishedBook?.let { doneBook ->
+            AlertDialog(
+                onDismissRequest = vm::dismissFinishedCelebration,
+                containerColor = ZoroReadColors.Card,
+                title = { Text("Book Finished! 🎉", color = ZoroReadColors.Accent) },
+                text = {
+                    Text(
+                        "Awesome work finishing \"${doneBook.title}\"! Want to jump into the book's room to share your thoughts?",
+                        color = ZoroReadColors.TextSecondary
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            vm.dismissFinishedCelebration()
+                            vm.closeBook()
+                            vm.openChatRoom(doneBook.chatRoomId, doneBook.title, bookId = doneBook.id)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = ZoroReadColors.Accent, contentColor = Color(0xFF161310))
+                    ) { Text("Discuss Book") }
+                },
+                dismissButton = {
+                    TextButton(onClick = vm::dismissFinishedCelebration) {
+                        Text("Close", color = ZoroReadColors.TextSecondary)
+                    }
+                }
+            )
         }
 
         if (showAuthDialog) {
