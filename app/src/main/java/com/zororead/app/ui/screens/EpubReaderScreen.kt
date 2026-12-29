@@ -83,6 +83,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -147,7 +148,12 @@ fun EpubReaderScreen(
     onThemeChange: (ReaderTheme) -> Unit,
     onFontSizeChange: (Float) -> Unit,
     onLineHeightChange: (Float) -> Unit,
-    onSerifToggle: (Boolean) -> Unit
+    onSerifToggle: (Boolean) -> Unit,
+    onDimmerChange: (Float) -> Unit = {},
+    onWarmthChange: (Float) -> Unit = {},
+    onMarginChange: (Float) -> Unit = {},
+    onJustifyToggle: (Boolean) -> Unit = {},
+    onTtsSpeakingChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -208,6 +214,11 @@ fun EpubReaderScreen(
     val safeChapter = currentChapter.coerceIn(0, (chapterCount - 1).coerceAtLeast(0))
     val activeChapter = parsed?.chapters?.getOrNull(safeChapter)
 
+    // Notify parent when TTS is speaking so ambient/MP3 music ducks automatically
+    LaunchedEffect(isSpeaking) {
+        onTtsSpeakingChanged(isSpeaking)
+    }
+
     // Initialize & dispose TextToSpeech
     DisposableEffect(Unit) {
         var engine: TextToSpeech? = null
@@ -219,6 +230,7 @@ fun EpubReaderScreen(
         }
         ttsEngine = engine
         onDispose {
+            onTtsSpeakingChanged(false)
             runCatching { engine?.stop() }
             runCatching { engine?.shutdown() }
             ttsEngine = null
@@ -298,8 +310,8 @@ fun EpubReaderScreen(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = 22.dp,
-                    end = 22.dp,
+                    start = prefs.epubMarginDp.dp,
+                    end = prefs.epubMarginDp.dp,
                     top = 92.dp,
                     bottom = if (showTtsBar) 190.dp else 110.dp
                 ),
@@ -362,6 +374,7 @@ fun EpubReaderScreen(
                             fontFamily = fontFamily,
                             fontSize = prefs.fontSizeSp.sp,
                             lineHeight = (prefs.fontSizeSp * prefs.lineHeightMultiplier).sp,
+                            textAlign = if (prefs.epubJustifyText) TextAlign.Justify else TextAlign.Start,
                             color = pal.text
                         )
                         if (!hl?.note.isNullOrBlank()) {
@@ -419,6 +432,22 @@ fun EpubReaderScreen(
                     }
                 }
             }
+        }
+
+        // Bedtime screen dimmer & warm amber blue-light tint (sits under top/bottom chrome)
+        if (prefs.readerWarmth > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFFFF9838).copy(alpha = prefs.readerWarmth))
+            )
+        }
+        if (prefs.readerDimmer > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = prefs.readerDimmer))
+            )
         }
 
         // Top Bar
@@ -601,8 +630,13 @@ fun EpubReaderScreen(
                         IconButton(onClick = { showTocSheet = true }) {
                             Icon(Icons.AutoMirrored.Rounded.List, "Chapters, Bookmarks & Highlights", tint = pal.text)
                         }
+                        val chapterWords = remember(activeChapter) {
+                            activeChapter?.paragraphs?.sumOf { it.split(Regex("\\s+")).count { w -> w.isNotBlank() } } ?: 0
+                        }
+                        val chapterEtaMins = ((chapterWords / 220f).let { if (it < 1f && chapterWords > 0) 1 else it.toInt() })
+                        val etaText = if (chapterWords > 0) " • ~${chapterEtaMins}m ch" else ""
                         Text(
-                            "${(progress * 100).toInt()}% read • ${highlights.size} quote(s)",
+                            "${(progress * 100).toInt()}%$etaText • ${highlights.size} quote(s)",
                             style = MaterialTheme.typography.labelSmall,
                             color = pal.textMuted
                         )
@@ -985,6 +1019,45 @@ fun EpubReaderScreen(
                 ) {
                     Text("Classic Serif Font", color = pal.text, style = MaterialTheme.typography.titleMedium)
                     Switch(checked = prefs.useSerifFont, onCheckedChange = onSerifToggle)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Justified Text", color = pal.text, style = MaterialTheme.typography.titleMedium)
+                    Switch(checked = prefs.epubJustifyText, onCheckedChange = onJustifyToggle)
+                }
+
+                Column {
+                    Text("Side Margins: ${prefs.epubMarginDp.toInt()}dp", color = pal.text, style = MaterialTheme.typography.titleMedium)
+                    Slider(
+                        value = prefs.epubMarginDp,
+                        onValueChange = onMarginChange,
+                        valueRange = 12f..40f,
+                        colors = SliderDefaults.colors(thumbColor = pal.accent, activeTrackColor = pal.accent)
+                    )
+                }
+
+                Column {
+                    Text("Screen Dimmer: ${(prefs.readerDimmer * 100).toInt()}%", color = pal.text, style = MaterialTheme.typography.labelSmall)
+                    Slider(
+                        value = prefs.readerDimmer,
+                        onValueChange = onDimmerChange,
+                        valueRange = 0f..0.7f,
+                        colors = SliderDefaults.colors(thumbColor = pal.accent, activeTrackColor = pal.accent)
+                    )
+                }
+
+                Column {
+                    Text("Warm Tint: ${(prefs.readerWarmth * 100).toInt()}%", color = pal.text, style = MaterialTheme.typography.labelSmall)
+                    Slider(
+                        value = prefs.readerWarmth,
+                        onValueChange = onWarmthChange,
+                        valueRange = 0f..0.45f,
+                        colors = SliderDefaults.colors(thumbColor = pal.accent, activeTrackColor = pal.accent)
+                    )
                 }
             }
         }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Block
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Share
@@ -91,6 +91,7 @@ fun ChatRoomScreen(
     onJumpToReadingSpot: (bookId: String?, pageOrChapter: Int) -> Unit = { _, _ -> },
     onBroadcastMusic: (AmbientTrack?) -> Unit = {},
     onPlaySyncedMusic: (AmbientTrack) -> Unit = {},
+    onReact: (messageId: String, emoji: String, add: Boolean) -> Unit = { _, _, _ -> },
     activeAmbient: AmbientTrack? = null,
     onShowToast: (String) -> Unit
 ) {
@@ -103,8 +104,27 @@ fun ChatRoomScreen(
     val visibleMessages = remember(messages, blockedUsersLower) {
         messages.filterNot {
             (!it.isSystemEvent && blockedUsersLower.contains(it.author.lowercase())) ||
-                it.text.startsWith("[ZMUSIC:") || it.text.startsWith("[ZSYNC:")
+                it.text.startsWith("[ZMUSIC:") || it.text.startsWith("[ZSYNC:") || it.text.startsWith("[ZREACT:")
         }
+    }
+    // Fold append-only [ZREACT:<msgId>|<emoji>|<1|0>] events into messageId -> (emoji -> set of authors)
+    val reactionsByMsg = remember(messages) {
+        val state = mutableMapOf<String, MutableMap<String, MutableSet<String>>>()
+        messages.asSequence()
+            .filter { it.isSystemEvent && it.text.startsWith("[ZREACT:") && it.text.endsWith("]") }
+            .forEach { ev ->
+                val parts = ev.text.removePrefix("[ZREACT:").removeSuffix("]").split("|")
+                if (parts.size >= 2) {
+                    val targetId = parts[0]
+                    val emoji = parts[1]
+                    val add = parts.getOrNull(2) != "0"
+                    val perEmoji = state.getOrPut(targetId) { mutableMapOf() }
+                    val users = perEmoji.getOrPut(emoji) { mutableSetOf() }
+                    if (add) users.add(ev.author) else users.remove(ev.author)
+                    if (users.isEmpty()) perEmoji.remove(emoji)
+                }
+            }
+        state.mapValues { entry -> entry.value.mapValues { it.value.toSet() } }
     }
     // Extract latest buddy reading position & latest synced ambient track from room events
     val latestBuddySync = remember(messages) {
@@ -215,7 +235,7 @@ fun ChatRoomScreen(
                 }
             }
             IconButton(onClick = onShareReadingSpot) {
-                Icon(Icons.Rounded.MenuBook, "Share my reading spot", tint = ZoroReadColors.Accent, modifier = Modifier.size(20.dp))
+                Icon(Icons.AutoMirrored.Rounded.MenuBook, "Share my reading spot", tint = ZoroReadColors.Accent, modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = onSaveTimeline) {
                 Icon(Icons.Rounded.BookmarkAdd, "Save Timeline", tint = ZoroReadColors.Accent, modifier = Modifier.size(20.dp))
@@ -452,6 +472,25 @@ fun ChatRoomScreen(
                             onDismissRequest = { menuOpen = false },
                             modifier = Modifier.background(ZoroReadColors.CardAlt)
                         ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                listOf("❤️", "😂", "🔥", "😮", "👍", "😢").forEach { em ->
+                                    val mine = reactionsByMsg[msg.id]?.get(em)?.contains(currentUser) == true
+                                    Text(
+                                        text = em,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (mine) ZoroReadColors.AccentSoft else Color.Transparent)
+                                            .clickable {
+                                                menuOpen = false
+                                                onReact(msg.id, em, !mine)
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
                             DropdownMenuItem(
                                 text = { Text("Reply", color = ZoroReadColors.TextPrimary) },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Reply, null, tint = ZoroReadColors.Accent) },
@@ -477,7 +516,7 @@ fun ChatRoomScreen(
                                         onReport(msg)
                                     }
                                 )
-                                DropdownMenuItem(
+                                    DropdownMenuItem(
                                     text = { Text("Block ${msg.author}", color = ZoroReadColors.Danger) },
                                     leadingIcon = { Icon(Icons.Rounded.Block, null, tint = ZoroReadColors.Danger) },
                                     onClick = {
@@ -485,6 +524,33 @@ fun ChatRoomScreen(
                                         onBlockUser(msg.author)
                                     }
                                 )
+                            }
+                        }
+                    }
+
+                    val msgReactions = reactionsByMsg[msg.id].orEmpty()
+                    if (msgReactions.isNotEmpty()) {
+                        Spacer(Modifier.height(3.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            msgReactions.forEach { (emoji, authors) ->
+                                val mine = authors.contains(currentUser)
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (mine) ZoroReadColors.AccentSoft else ZoroReadColors.CardAlt)
+                                        .clickable { onReact(msg.id, emoji, !mine) }
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(emoji, style = MaterialTheme.typography.labelSmall)
+                                    Text(
+                                        "${authors.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (mine) ZoroReadColors.Accent else ZoroReadColors.TextSecondary,
+                                        fontWeight = if (mine) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
                             }
                         }
                     }

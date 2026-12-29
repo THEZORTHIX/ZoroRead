@@ -82,6 +82,7 @@ import com.zororead.app.ui.screens.WelcomeScreen
 import com.zororead.app.ui.theme.InkSurface
 import com.zororead.app.ui.theme.ZoroReadColors
 import com.zororead.app.ui.theme.ZoroReadTheme
+import com.zororead.app.ui.util.QuoteCardGenerator
 
 private enum class ReadTab(val label: String, val icon: ImageVector) {
     LIBRARY("Library", Icons.AutoMirrored.Rounded.MenuBook),
@@ -115,6 +116,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
     val activeHighlights by vm.activeHighlights.collectAsState()
     val readingStats by vm.readingStats.collectAsState()
     val audioState by vm.audioState.collectAsState()
+    val storageStats by vm.storageStats.collectAsState()
     val incomingTransfers by vm.incomingTransfers.collectAsState()
     val isUploadingTransfer by vm.isUploadingTransfer.collectAsState()
     val downloadingTransferId by vm.downloadingTransferId.collectAsState()
@@ -236,6 +238,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                     onJumpToReadingSpot = vm::jumpToReadingSpot,
                     onBroadcastMusic = vm::broadcastRoomMusic,
                     onPlaySyncedMusic = vm::playAmbientTrack,
+                    onReact = vm::toggleMessageReaction,
                     activeAmbient = audioState.activeAmbient,
                     onShowToast = vm::showToast
                 )
@@ -251,10 +254,14 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         keepScreenOn = prefs.pdfKeepScreenOn,
                         bookmarks = activeBookmarks,
                         highlights = activeHighlights,
+                        dimmer = prefs.readerDimmer,
+                        warmth = prefs.readerWarmth,
                         onBack = vm::closeBook,
                         onLayoutModeChange = vm::setPdfLayoutMode,
                         onColorModeChange = vm::setPdfColorMode,
                         onKeepScreenOnChange = vm::setPdfKeepScreenOn,
+                        onDimmerChange = vm::setReaderDimmer,
+                        onWarmthChange = vm::setReaderWarmth,
                         onProgressChanged = { ch, pg, total -> vm.saveBookProgress(book.id, ch, pg, total) },
                         onAddBookmark = { ch, pg, lbl, snip -> vm.addBookmark(book.id, ch, pg, lbl, snip) },
                         onDeleteBookmark = vm::deleteBookmark,
@@ -291,7 +298,12 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         onThemeChange = vm::setReaderTheme,
                         onFontSizeChange = vm::setFontSize,
                         onLineHeightChange = vm::setLineHeight,
-                        onSerifToggle = vm::setUseSerifFont
+                        onSerifToggle = vm::setUseSerifFont,
+                        onDimmerChange = vm::setReaderDimmer,
+                        onWarmthChange = vm::setReaderWarmth,
+                        onMarginChange = vm::setEpubMarginDp,
+                        onJustifyToggle = vm::setEpubJustifyText,
+                        onTtsSpeakingChanged = vm::setAudioDucked
                     )
                 }
             }
@@ -314,6 +326,22 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                             filePicker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "*/*"))
                         },
                         onOpenMusic = { showAudioSheet = true },
+                        onShareWrapped = {
+                            val topBook = books.maxByOrNull { it.lastOpenedAt }?.title
+                            val finished = books.count { it.progressPercent >= 100 }
+                            QuoteCardGenerator.shareWrappedCard(
+                                context = context,
+                                readerName = prefs.chatDisplayName,
+                                userHandle = prefs.userHandle,
+                                booksCount = books.size,
+                                finishedCount = finished,
+                                totalMinutes = readingStats.totalMinutes,
+                                streakDays = readingStats.streakDays,
+                                bestStreakDays = readingStats.bestStreakDays,
+                                totalPages = readingStats.totalPagesRead,
+                                topBookTitle = topBook
+                            )
+                        },
                         onOpenBook = vm::openBook,
                         onOpenBookChat = { b -> vm.openChatRoom(b.chatRoomId, b.title, bookId = b.id) },
                         onSendBookDrop = { b -> bookToSend = b },
@@ -388,6 +416,9 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         signedInEmail = authSession.email,
                         updateStatusText = updateStatusText,
                         isCheckingUpdate = isCheckingUpdate,
+                        booksSizeText = storageStats.first,
+                        cacheSizeText = storageStats.second,
+                        onClearCache = vm::clearAppCache,
                         onNameChange = vm::setChatDisplayName,
                         onOpenAuth = {
                             vm.clearAuthError()
@@ -450,6 +481,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                                             }
                                             currentTab = tab
                                             if (tab == ReadTab.SOCIAL) vm.refreshSocial()
+                                            if (tab == ReadTab.SETTINGS) vm.refreshStorageStats()
                                         }
                                         .padding(horizontal = 11.dp, vertical = 6.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
@@ -610,6 +642,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                 onPickLocalMp3 = { mp3Picker.launch(arrayOf("audio/*")) },
                 onTogglePauseResume = vm::toggleAudioPauseResume,
                 onVolumeChange = vm::setAudioVolume,
+                onSleepTimerChange = vm::setAudioSleepTimer,
                 onStop = vm::stopAudio,
                 onDismiss = { showAudioSheet = false }
             )

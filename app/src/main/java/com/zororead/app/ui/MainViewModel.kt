@@ -131,6 +131,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val readingStats: StateFlow<ReadingStatsState> = app.readingStats.state
     val audioState: StateFlow<AudioPlayerState> = app.audioEngine.state
 
+    private val _storageStats = MutableStateFlow("Calculating..." to "Calculating...")
+    val storageStats: StateFlow<Pair<String, String>> = _storageStats.asStateFlow()
+
     private val _incomingTransfers = MutableStateFlow<List<BookTransferRow>>(emptyList())
     val incomingTransfers: StateFlow<List<BookTransferRow>> = _incomingTransfers.asStateFlow()
     private val _isUploadingTransfer = MutableStateFlow(false)
@@ -943,7 +946,74 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun playAmbientTrack(track: AmbientTrack) = app.audioEngine.playAmbient(track)
     fun toggleAudioPauseResume() = app.audioEngine.togglePauseResume()
     fun setAudioVolume(volume: Float) = app.audioEngine.setVolume(volume)
+    fun setAudioSleepTimer(minutes: Int?) = app.audioEngine.setSleepTimer(minutes)
+    fun setAudioDucked(ducked: Boolean) = app.audioEngine.setDucked(ducked)
     fun stopAudio() = app.audioEngine.stop()
+
+    // ---- Chat Emoji Reactions (append-only [ZREACT:<msgId>|<emoji>|<1|0>] system event) ----
+    fun toggleMessageReaction(messageId: String, emoji: String, add: Boolean) {
+        val room = _activeRoom.value ?: return
+        val p = app.prefs.state.value
+        val flag = if (add) "1" else "0"
+        val msg = ChatMessageEntity(
+            id = UUID.randomUUID().toString(),
+            roomId = room.roomId,
+            roomTitle = room.title,
+            author = p.chatDisplayName,
+            text = "[ZREACT:$messageId|$emoji|$flag]",
+            isSystemEvent = true,
+            createdAt = System.currentTimeMillis(),
+            isLocalOnly = !p.isSupabaseReady
+        )
+        viewModelScope.launch {
+            dao.upsertMessage(msg)
+            if (p.isSupabaseReady) {
+                withContext(Dispatchers.IO) {
+                    app.supabase.upsertRoom(p.activeSupabaseUrl, p.activeSupabaseKey, room)
+                    app.supabase.sendMessage(p.activeSupabaseUrl, p.activeSupabaseKey, msg)
+                }
+            }
+        }
+    }
+
+    // ---- Local Storage Manager ----
+    private fun dirSizeBytes(dir: File?): Long {
+        if (dir == null || !dir.exists()) return 0L
+        if (dir.isFile) return dir.length()
+        return dir.listFiles()?.sumOf { dirSizeBytes(it) } ?: 0L
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        return when {
+            bytes < 1024L -> "$bytes B"
+            bytes < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+            else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+        }
+    }
+
+    fun refreshStorageStats() {
+        viewModelScope.launch {
+            val stats = withContext(Dispatchers.IO) {
+                val booksBytes = dirSizeBytes(File(app.filesDir, "books"))
+                val cacheBytes = dirSizeBytes(app.cacheDir)
+                formatBytes(booksBytes) to formatBytes(cacheBytes)
+            }
+            _storageStats.value = stats
+        }
+    }
+
+    fun clearAppCache() {
+        viewModelScope.launch {
+            val freed = withContext(Dispatchers.IO) {
+                val before = dirSizeBytes(app.cacheDir)
+                app.cacheDir.listFiles()?.forEach { runCatching { it.deleteRecursively() } }
+                val after = dirSizeBytes(app.cacheDir)
+                (before - after).coerceAtLeast(0L)
+            }
+            refreshStorageStats()
+            showToast("Cleared ${formatBytes(freed)} of cache")
+        }
+    }
 
     // ---- Read-Along Buddy Sync & Synced Room Reading Music (zero new SQL!) ----
     fun shareMyReadingSpot() {
@@ -1150,6 +1220,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setFontSize(sizeSp: Float) = app.prefs.setFontSize(sizeSp)
     fun setLineHeight(mult: Float) = app.prefs.setLineHeight(mult)
     fun setUseSerifFont(enabled: Boolean) = app.prefs.setUseSerifFont(enabled)
+    fun setReaderDimmer(dimmer: Float) = app.prefs.setReaderDimmer(dimmer)
+    fun setReaderWarmth(warmth: Float) = app.prefs.setReaderWarmth(warmth)
+    fun setEpubMarginDp(dp: Float) = app.prefs.setEpubMarginDp(dp)
+    fun setEpubJustifyText(enabled: Boolean) = app.prefs.setEpubJustifyText(enabled)
     fun setPdfNightFilter(enabled: Boolean) = app.prefs.setPdfNightFilter(enabled)
     fun setPdfLayoutMode(mode: PdfLayoutMode) = app.prefs.setPdfLayoutMode(mode)
     fun setPdfColorMode(mode: PdfColorMode) = app.prefs.setPdfColorMode(mode)

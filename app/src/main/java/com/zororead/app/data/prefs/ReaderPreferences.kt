@@ -32,6 +32,10 @@ data class ReaderPrefsState(
     val fontSizeSp: Float = 18f,
     val lineHeightMultiplier: Float = 1.55f,
     val useSerifFont: Boolean = true,
+    val readerDimmer: Float = 0f,
+    val readerWarmth: Float = 0f,
+    val epubMarginDp: Float = 22f,
+    val epubJustifyText: Boolean = false,
     val pdfNightFilter: Boolean = false,
     val pdfLayoutMode: PdfLayoutMode = PdfLayoutMode.SINGLE,
     val pdfColorMode: PdfColorMode = PdfColorMode.ORIGINAL,
@@ -88,6 +92,10 @@ class ReaderPreferences(context: Context) {
             fontSizeSp = prefs.getFloat("font_size_sp", 18f),
             lineHeightMultiplier = prefs.getFloat("line_height", 1.55f),
             useSerifFont = prefs.getBoolean("use_serif", true),
+            readerDimmer = prefs.getFloat("reader_dimmer", 0f).coerceIn(0f, 0.7f),
+            readerWarmth = prefs.getFloat("reader_warmth", 0f).coerceIn(0f, 0.45f),
+            epubMarginDp = prefs.getFloat("epub_margin_dp", 22f).coerceIn(12f, 40f),
+            epubJustifyText = prefs.getBoolean("epub_justify", false),
             pdfNightFilter = pdfColor == PdfColorMode.NIGHT,
             pdfLayoutMode = pdfLayout,
             pdfColorMode = pdfColor,
@@ -130,6 +138,29 @@ class ReaderPreferences(context: Context) {
     fun setUseSerifFont(enabled: Boolean) {
         prefs.edit().putBoolean("use_serif", enabled).apply()
         _state.value = _state.value.copy(useSerifFont = enabled)
+    }
+
+    fun setReaderDimmer(dimmer: Float) {
+        val clamped = dimmer.coerceIn(0f, 0.7f)
+        prefs.edit().putFloat("reader_dimmer", clamped).apply()
+        _state.value = _state.value.copy(readerDimmer = clamped)
+    }
+
+    fun setReaderWarmth(warmth: Float) {
+        val clamped = warmth.coerceIn(0f, 0.45f)
+        prefs.edit().putFloat("reader_warmth", clamped).apply()
+        _state.value = _state.value.copy(readerWarmth = clamped)
+    }
+
+    fun setEpubMarginDp(dp: Float) {
+        val clamped = dp.coerceIn(12f, 40f)
+        prefs.edit().putFloat("epub_margin_dp", clamped).apply()
+        _state.value = _state.value.copy(epubMarginDp = clamped)
+    }
+
+    fun setEpubJustifyText(enabled: Boolean) {
+        prefs.edit().putBoolean("epub_justify", enabled).apply()
+        _state.value = _state.value.copy(epubJustifyText = enabled)
     }
 
     fun setPdfNightFilter(enabled: Boolean) {

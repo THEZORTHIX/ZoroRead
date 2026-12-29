@@ -140,4 +140,150 @@ object QuoteCardGenerator {
         }
         context.startActivity(Intent.createChooser(intent, "Share Quote Card"))
     }
+
+    fun shareWrappedCard(
+        context: Context,
+        readerName: String,
+        userHandle: String,
+        booksCount: Int,
+        finishedCount: Int,
+        totalMinutes: Int,
+        streakDays: Int,
+        bestStreakDays: Int,
+        totalPages: Int,
+        topBookTitle: String?,
+        accentColorHex: Int = 0xFFF2B66D.toInt()
+    ) {
+        val width = 1080
+        val height = 1350
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, width.toFloat(), height.toFloat(),
+                intArrayOf(0xFF0B0E14.toInt(), 0xFF1A2030.toInt(), 0xFF120F16.toInt()),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+
+        val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = (accentColorHex and 0x00FFFFFF) or 0x55000000
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+        }
+        canvas.drawRoundRect(56f, 56f, width - 56f, height - 56f, 36f, 36f, framePaint)
+
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColorHex
+            textSize = 28f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        canvas.drawText("READING WRAPPED", 108f, 152f, labelPaint)
+
+        val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFF4F1EA.toInt()
+            textSize = 58f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        canvas.drawText(readerName.take(22), 108f, 232f, namePaint)
+
+        val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFA9B1C1.toInt()
+            textSize = 30f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        canvas.drawText("@${userHandle.take(24)}", 108f, 280f, handlePaint)
+
+        val cardBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x22FFFFFF }
+        val statValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColorHex
+            textSize = 68f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        val statLblPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFD0D5DD.toInt()
+            textSize = 26f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+
+        val hoursText = if (totalMinutes >= 60) {
+            String.format("%.1fh", totalMinutes / 60f)
+        } else {
+            "${totalMinutes}m"
+        }
+        val stats = listOf(
+            hoursText to "Time read",
+            "$totalPages" to "Pages turned",
+            "${finishedCount}/$booksCount" to "Books finished",
+            "${maxOf(streakDays, bestStreakDays)}d" to "Best streak"
+        )
+        val cellW = 410f
+        val cellH = 220f
+        val startX = 108f
+        val startY = 360f
+        val gap = 44f
+        stats.forEachIndexed { i, (value, label) ->
+            val col = i % 2
+            val row = i / 2
+            val left = startX + col * (cellW + gap)
+            val top = startY + row * (cellH + gap)
+            canvas.drawRoundRect(left, top, left + cellW, top + cellH, 28f, 28f, cardBg)
+            canvas.drawText(value, left + 36f, top + 118f, statValPaint)
+            canvas.drawText(label, left + 36f, top + 172f, statLblPaint)
+        }
+
+        if (!topBookTitle.isNullOrBlank()) {
+            val favLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFFA9B1C1.toInt()
+                textSize = 26f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            }
+            canvas.drawText("CURRENTLY READING", 108f, 940f, favLabel)
+
+            val bookPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFFF4F1EA.toInt()
+                textSize = 42f
+                typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            }
+            val cleanTitle = topBookTitle.take(80)
+            val titleLayout = StaticLayout.Builder
+                .obtain(cleanTitle, 0, cleanTitle.length, bookPaint, width - 216)
+                .setMaxLines(2)
+                .build()
+            canvas.save()
+            canvas.translate(108f, 968f)
+            titleLayout.draw(canvas)
+            canvas.restore()
+        }
+
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColorHex
+            strokeWidth = 5f
+        }
+        canvas.drawLine(108f, height - 170f, 260f, height - 170f, linePaint)
+
+        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = (accentColorHex and 0x00FFFFFF) or 0xCC000000.toInt()
+            textSize = 26f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        canvas.drawText("ZoroRead • By @I914900HX", 108f, height - 108f, footerPaint)
+
+        val outDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val outFile = File(outDir, "zororead_wrapped.png")
+        outFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 95, it) }
+        bmp.recycle()
+
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, "My ZoroRead stats — $hoursText read, $totalPages pages turned!")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share Reading Wrapped"))
+    }
 }

@@ -11,6 +11,7 @@ import java.util.Locale
 
 data class ReadingStatsState(
     val streakDays: Int = 0,
+    val bestStreakDays: Int = 0,
     val totalMinutes: Int = 0,
     val todayMinutes: Int = 0,
     val totalPagesRead: Int = 0,
@@ -44,8 +45,10 @@ class ReadingStatsStore(context: Context) {
             else -> 0
         }
         val todaySec = if (lastDate == today) prefs.getInt("today_sec", 0) else 0
+        val bestStreak = maxOf(prefs.getInt("best_streak", 0), activeStreak)
         return ReadingStatsState(
             streakDays = activeStreak,
+            bestStreakDays = bestStreak,
             totalMinutes = prefs.getInt("total_sec", 0) / 60,
             todayMinutes = todaySec / 60,
             totalPagesRead = prefs.getInt("total_pages", 0),
@@ -64,18 +67,21 @@ class ReadingStatsStore(context: Context) {
             yesterday -> prefs.getInt("streak_days", 0) + 1
             else -> 1
         }
+        val bestStreak = maxOf(prefs.getInt("best_streak", 0), nextStreak)
         val newTodaySec = (if (lastDate == today) prefs.getInt("today_sec", 0) else 0) + seconds
         val newTotalSec = prefs.getInt("total_sec", 0) + seconds
 
         prefs.edit()
             .putString("last_date", today)
             .putInt("streak_days", nextStreak)
+            .putInt("best_streak", bestStreak)
             .putInt("today_sec", newTodaySec)
             .putInt("total_sec", newTotalSec)
             .apply()
 
         _state.value = ReadingStatsState(
             streakDays = nextStreak,
+            bestStreakDays = bestStreak,
             totalMinutes = newTotalSec / 60,
             todayMinutes = newTodaySec / 60,
             totalPagesRead = prefs.getInt("total_pages", 0),

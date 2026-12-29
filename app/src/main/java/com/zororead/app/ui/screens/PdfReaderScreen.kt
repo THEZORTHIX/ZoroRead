@@ -122,10 +122,14 @@ fun PdfReaderScreen(
     keepScreenOn: Boolean,
     bookmarks: List<BookmarkEntity>,
     highlights: List<HighlightEntity> = emptyList(),
+    dimmer: Float = 0f,
+    warmth: Float = 0f,
     onBack: () -> Unit,
     onLayoutModeChange: (PdfLayoutMode) -> Unit,
     onColorModeChange: (PdfColorMode) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
+    onDimmerChange: (Float) -> Unit = {},
+    onWarmthChange: (Float) -> Unit = {},
     onProgressChanged: (chapter: Int, page: Int, totalPages: Int) -> Unit,
     onAddBookmark: (chapter: Int, page: Int, label: String, snippet: String?) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
@@ -470,6 +474,22 @@ fun PdfReaderScreen(
             }
         }
 
+        // Bedtime screen dimmer & warm amber blue-light tint (sits under top/bottom chrome)
+        if (warmth > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFFFF9838).copy(alpha = warmth))
+            )
+        }
+        if (dimmer > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = dimmer))
+            )
+        }
+
         // Top Bar
         AnimatedVisibility(visible = showChrome, modifier = Modifier.align(Alignment.TopCenter)) {
             Row(
@@ -680,6 +700,26 @@ fun PdfReaderScreen(
                         Text("Prevent display from sleeping while reading", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                     }
                     Switch(checked = keepScreenOn, onCheckedChange = onKeepScreenOnChange)
+                }
+
+                Column {
+                    Text("Screen Dimmer: ${(dimmer * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                    Slider(
+                        value = dimmer,
+                        onValueChange = onDimmerChange,
+                        valueRange = 0f..0.7f,
+                        colors = SliderDefaults.colors(thumbColor = ZoroReadColors.Accent, activeTrackColor = ZoroReadColors.Accent)
+                    )
+                }
+
+                Column {
+                    Text("Warm Tint: ${(warmth * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                    Slider(
+                        value = warmth,
+                        onValueChange = onWarmthChange,
+                        valueRange = 0f..0.45f,
+                        colors = SliderDefaults.colors(thumbColor = ZoroReadColors.Accent, activeTrackColor = ZoroReadColors.Accent)
+                    )
                 }
 
                 Text(

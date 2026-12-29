@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -36,7 +37,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -141,6 +142,7 @@ fun LibraryScreen(
     isMusicPlaying: Boolean = false,
     onImportClick: () -> Unit,
     onOpenMusic: () -> Unit = {},
+    onShareWrapped: () -> Unit = {},
     onOpenBook: (BookEntity) -> Unit,
     onOpenBookChat: (BookEntity) -> Unit,
     onSendBookDrop: (BookEntity) -> Unit = {},
@@ -234,20 +236,32 @@ fun LibraryScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 val goalPct = (readingStats.todayMinutes.toFloat() / dailyGoalMinutes.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
                         if (goalPct >= 1f) "Daily goal complete! (${readingStats.todayMinutes}/${dailyGoalMinutes}m)"
                         else "Daily goal: ${readingStats.todayMinutes}/${dailyGoalMinutes} min",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (goalPct >= 1f) ZoroReadColors.Success else ZoroReadColors.TextSecondary
                     )
-                    LinearProgressIndicator(
-                        progress = { goalPct },
-                        modifier = Modifier.fillMaxWidth().height(4.dp),
-                        color = if (goalPct >= 1f) ZoroReadColors.Success else ZoroReadColors.Accent,
-                        trackColor = ZoroReadColors.CardAlt
-                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onShareWrapped)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(Icons.Rounded.Share, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(13.dp))
+                        Text("Wrapped", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.Accent, fontWeight = FontWeight.SemiBold)
+                    }
                 }
+                Spacer(Modifier.height(2.dp))
+                LinearProgressIndicator(
+                    progress = { goalPct },
+                    modifier = Modifier.fillMaxWidth().height(4.dp),
+                    color = if (goalPct >= 1f) ZoroReadColors.Success else ZoroReadColors.Accent,
+                    trackColor = ZoroReadColors.CardAlt
+                )
             }
             if (continueBook != null) {
                 Spacer(Modifier.height(10.dp))
@@ -413,7 +427,7 @@ fun LibraryScreen(
                                 Icon(Icons.Rounded.Forum, "Discuss book", tint = ZoroReadColors.Accent, modifier = Modifier.size(17.dp))
                             }
                             IconButton(onClick = { onSendBookDrop(book) }, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Rounded.Send, "Send to friend", tint = ZoroReadColors.Success, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Rounded.Send, "Send to friend", tint = ZoroReadColors.Success, modifier = Modifier.size(16.dp))
                             }
                             IconButton(onClick = { onToggleFavorite(book) }, modifier = Modifier.size(30.dp)) {
                                 Icon(
@@ -997,6 +1011,9 @@ fun SettingsScreen(
     signedInEmail: String?,
     updateStatusText: String,
     isCheckingUpdate: Boolean,
+    booksSizeText: String = "—",
+    cacheSizeText: String = "—",
+    onClearCache: () -> Unit = {},
     onNameChange: (String) -> Unit,
     onOpenAuth: () -> Unit,
     onSignOut: () -> Unit,
@@ -1284,6 +1301,28 @@ fun SettingsScreen(
         }
 
         item {
+            InkSurface(shape = RoundedCornerShape(20.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Storage & Cache", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text(
+                            "Books: $booksSizeText • Cache: $cacheSizeText",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ZoroReadColors.TextSecondary
+                        )
+                    }
+                    TextButton(onClick = onClearCache) {
+                        Text("Clear Cache", color = ZoroReadColors.Accent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
+        item {
             InkSurface(shape = RoundedCornerShape(20.dp), onClick = onShareApp) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -1292,7 +1331,7 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.Info, null, tint = ZoroReadColors.Accent)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("ZoroRead v1.0.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text("ZoroRead v1.1.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
                         Text("Made with love by Ayush (@I914900HX) • Tap to share app", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                     }
                 }

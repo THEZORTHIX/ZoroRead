@@ -31,7 +31,8 @@ data class AudioPlayerState(
     val isPaused: Boolean = false,
     val activeAmbient: AmbientTrack? = null,
     val localTrackName: String? = null,
-    val volume: Float = 0.70f
+    val volume: Float = 0.70f,
+    val sleepSecondsLeft: Int? = null
 ) {
     val hasActiveTrack: Boolean
         get() = activeAmbient != null || localTrackName != null
@@ -47,7 +48,10 @@ class ReadingAudioEngine {
 
     @Volatile private var keepRunning = false
     @Volatile private var ambientPaused = false
+    @Volatile private var duckFactor = 1.0f
+    @Volatile private var sleepTimerGen = 0
     private var synthThread: Thread? = null
+    private var sleepThread: Thread? = null
     private var mediaPlayer: MediaPlayer? = null
 
     fun playAmbient(track: AmbientTrack) {
@@ -132,7 +136,7 @@ class ReadingAudioEngine {
                     try { Thread.sleep(60) } catch (_: InterruptedException) { break }
                     continue
                 }
-                val vol = _state.value.volume
+                val vol = _state.value.volume * duckFactor
                 for (i in 0 until bufSamples) {
                     val s = when (track) {
                         AmbientTrack.PIANO -> {
@@ -294,7 +298,7 @@ class ReadingAudioEngine {
                 )
                 setDataSource(context, uri)
                 isLooping = true
-                val v = _state.value.volume
+                val v = _state.value.volume * duckFactor
                 setVolume(v, v)
                 prepare()
                 start()
@@ -333,10 +337,50 @@ class ReadingAudioEngine {
     fun setVolume(volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
         _state.value = _state.value.copy(volume = clamped)
-        runCatching { mediaPlayer?.setVolume(clamped, clamped) }
+        val eff = clamped * duckFactor
+        runCatching { mediaPlayer?.setVolume(eff, eff) }
+    }
+
+    fun setDucked(ducked: Boolean) {
+        duckFactor = if (ducked) 0.22f else 1.0f
+        val eff = _state.value.volume * duckFactor
+        runCatching { mediaPlayer?.setVolume(eff, eff) }
+    }
+
+    fun setSleepTimer(minutes: Int?) {
+        val gen = ++sleepTimerGen
+        runCatching { sleepThread?.interrupt() }
+        sleepThread = null
+        if (minutes == null || minutes <= 0) {
+            _state.value = _state.value.copy(sleepSecondsLeft = null)
+            return
+        }
+        val totalSec = minutes * 60
+        _state.value = _state.value.copy(sleepSecondsLeft = totalSec)
+        sleepThread = thread(isDaemon = true, name = "zororead-sleep") {
+            var remaining = totalSec
+            while (remaining > 0 && sleepTimerGen == gen) {
+                try {
+                    Thread.sleep(1_000L)
+                } catch (_: InterruptedException) {
+                    return@thread
+                }
+                if (sleepTimerGen != gen) return@thread
+                if (_state.value.isPlaying) {
+                    remaining -= 1
+                    _state.value = _state.value.copy(sleepSecondsLeft = remaining)
+                }
+            }
+            if (sleepTimerGen == gen && remaining <= 0) {
+                stop()
+            }
+        }
     }
 
     fun stop() {
+        sleepTimerGen++
+        runCatching { sleepThread?.interrupt() }
+        sleepThread = null
         keepRunning = false
         ambientPaused = false
         val oldThread = synthThread
@@ -352,7 +396,8 @@ class ReadingAudioEngine {
             isPlaying = false,
             isPaused = false,
             activeAmbient = null,
-            localTrackName = null
+            localTrackName = null,
+            sleepSecondsLeft = null
         )
     }
 }

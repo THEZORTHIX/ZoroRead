@@ -9,13 +9,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -53,6 +56,7 @@ fun ReadingAudioSheet(
     onPickLocalMp3: () -> Unit,
     onTogglePauseResume: () -> Unit,
     onVolumeChange: (Float) -> Unit,
+    onSleepTimerChange: (Int?) -> Unit = {},
     onStop: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -107,8 +111,11 @@ fun ReadingAudioSheet(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val timerSuffix = audioState.sleepSecondsLeft?.let { sec ->
+                                " • stops in %d:%02d".format(sec / 60, sec % 60)
+                            }.orEmpty()
                             Text(
-                                if (audioState.isPlaying) "Playing (looping)" else "Paused",
+                                (if (audioState.isPlaying) "Playing (looping)" else "Paused") + timerSuffix,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ZoroReadColors.TextSecondary
                             )
@@ -191,6 +198,40 @@ fun ReadingAudioSheet(
                     colors = SliderDefaults.colors(thumbColor = ZoroReadColors.Accent, activeTrackColor = ZoroReadColors.Accent),
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.Bedtime, null, tint = ZoroReadColors.Accent, modifier = Modifier.size(16.dp))
+                Text("Timer", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val options = listOf<Int?>(null, 15, 30, 45, 60)
+                    items(options) { mins ->
+                        val active = if (mins == null) {
+                            audioState.sleepSecondsLeft == null
+                        } else {
+                            val sec = audioState.sleepSecondsLeft
+                            sec != null && ((sec + 59) / 60) in (mins - 14)..mins
+                        }
+                        InkSurface(
+                            shape = RoundedCornerShape(50),
+                            color = if (active) ZoroReadColors.AccentSoft else ZoroReadColors.CardAlt,
+                            borderColor = if (active) ZoroReadColors.Accent else ZoroReadColors.Border,
+                            onClick = { onSleepTimerChange(mins) }
+                        ) {
+                            Text(
+                                mins?.let { "${it}m" } ?: "Off",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) ZoroReadColors.Accent else ZoroReadColors.TextSecondary,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             Button(
