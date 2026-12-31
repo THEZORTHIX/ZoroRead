@@ -205,6 +205,38 @@ class SupabaseChatClient {
         }
     }
 
+    suspend fun fetchRecentMessagesSince(
+        baseUrl: String,
+        anonKey: String,
+        sinceMs: Long,
+        limit: Int = 40
+    ): Result<List<ChatMessageEntity>> {
+        return runCatching {
+            val resp = client.get("$baseUrl/rest/v1/chat_messages?created_at=gt.$sinceMs&is_system_event=eq.false&order=created_at.desc&limit=$limit") {
+                supabaseAuth(anonKey)
+            }
+            if (resp.status.value !in 200..299) {
+                error("HTTP ${resp.status.value}")
+            }
+            val rows = json.decodeFromString<List<SbMessageRow>>(resp.bodyAsText())
+            rows.map { r ->
+                ChatMessageEntity(
+                    id = r.id,
+                    roomId = r.roomId,
+                    roomTitle = r.roomTitle,
+                    author = r.author,
+                    text = r.text,
+                    isSpoiler = r.isSpoiler,
+                    isSystemEvent = r.isSystemEvent,
+                    replyToId = r.replyToId,
+                    replyPreview = r.replyPreview,
+                    createdAt = r.createdAt,
+                    isLocalOnly = false
+                )
+            }
+        }
+    }
+
     suspend fun sendMessage(baseUrl: String, anonKey: String, msg: ChatMessageEntity): Result<Unit> {
         return runCatching {
             val row = SbMessageRow(

@@ -94,4 +94,35 @@ class ReadingStatsStore(context: Context) {
         prefs.edit().putInt("total_pages", nextPages).apply()
         _state.value = _state.value.copy(totalPagesRead = nextPages)
     }
+
+    fun restoreStats(
+        streakDays: Int,
+        bestStreakDays: Int,
+        totalMinutes: Int,
+        totalPagesRead: Int,
+        lastReadDate: String
+    ) {
+        val cur = _state.value
+        val mergedBest = maxOf(cur.bestStreakDays, bestStreakDays, streakDays)
+        val mergedStreak = maxOf(cur.streakDays, streakDays)
+        val mergedTotalSec = maxOf(prefs.getInt("total_sec", 0), totalMinutes.coerceAtLeast(0) * 60)
+        val mergedPages = maxOf(cur.totalPagesRead, totalPagesRead.coerceAtLeast(0))
+        val mergedDate = if (lastReadDate > cur.lastReadDate) lastReadDate else cur.lastReadDate
+
+        prefs.edit()
+            .putInt("streak_days", mergedStreak)
+            .putInt("best_streak", mergedBest)
+            .putInt("total_sec", mergedTotalSec)
+            .putInt("total_pages", mergedPages)
+            .putString("last_date", mergedDate)
+            .apply()
+
+        _state.value = cur.copy(
+            streakDays = mergedStreak,
+            bestStreakDays = mergedBest,
+            totalMinutes = mergedTotalSec / 60,
+            totalPagesRead = mergedPages,
+            lastReadDate = mergedDate
+        )
+    }
 }

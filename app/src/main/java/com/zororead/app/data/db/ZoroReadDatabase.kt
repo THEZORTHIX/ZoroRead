@@ -112,6 +112,14 @@ data class ChatRoomSummary(
     val messageCount: Int
 )
 
+data class MessageMeta(
+    val roomId: String,
+    val author: String,
+    val createdAt: Long,
+    val isSystemEvent: Boolean,
+    val text: String
+)
+
 @Dao
 interface BookDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -128,6 +136,9 @@ interface BookDao {
 
     @Query("SELECT * FROM bookmarks")
     suspend fun getAllBookmarksOnce(): List<BookmarkEntity>
+
+    @Query("SELECT * FROM highlights")
+    suspend fun getAllHighlightsOnce(): List<HighlightEntity>
 
     @Query("SELECT * FROM saved_chat_archives")
     suspend fun getAllArchivesOnce(): List<SavedChatArchiveEntity>
@@ -212,6 +223,9 @@ interface BookDao {
 
     @Query("SELECT * FROM chat_messages WHERE roomId = :roomId ORDER BY createdAt ASC")
     suspend fun getRoomMessagesOnce(roomId: String): List<ChatMessageEntity>
+
+    @Query("SELECT roomId, author, createdAt, isSystemEvent, text FROM chat_messages")
+    fun observeAllMessagesMeta(): Flow<List<MessageMeta>>
 
     @Query(
         """

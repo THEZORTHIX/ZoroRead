@@ -13,9 +13,9 @@ Grab the latest APK (~2 MB) from [Releases](https://github.com/THEZORTHIX/ZoroRe
 - **PDF reader**: Single page swipe, two-page spread, and vertical scroll, Original/Night/Sepia filters, bedtime dimmer + warm tint, pinch-to-zoom, edge-tap turns, jump-to-page, rotate, keep-screen-on, page notes, and quote cards.
 - **Free catalog**: Live search via Open Library + Project Gutenberg, topic chips, format filters, and sorting.
 - **Reading audio**: 8 built-in synth ambient tracks + local MP3 playback, sleep timer, pause/stop controls, and auto-ducking while TTS speaks.
-- **Book rooms & read-along**: General lounge, book rooms, private invite-code rooms, auto-delete rooms, saved timelines, spoiler tags, replies, emoji reactions, shared reading spots, and synced room music.
-- **Profiles & book drops**: `@handle` profiles, follow requests, DMs, activity bell, and temporary PDF/EPUB transfers that delete from the server once downloaded.
-- **Backups & extras**: JSON export/restore, AES-256 encrypted cloud backups, optional Supabase Auth, 6 themes, shareable Reading Wrapped card, and a cache/storage manager.
+- **Book rooms & read-along**: General lounge, book rooms, private invite-code rooms, auto-delete rooms, saved timelines, spoiler tags, replies, emoji reactions, unread badges, shared reading spots, and synced room music.
+- **Profiles, alerts & book drops**: `@handle` profiles, follow requests, DMs, activity bell, background notifications (DMs, requests, drops), and temporary PDF/EPUB transfers that delete from the server once downloaded.
+- **Backups & extras**: Full JSON export/restore and AES-256 encrypted cloud backups (progress, bookmarks, highlights, stats, prefs), optional Supabase Auth, 6 themes, shareable Reading Wrapped card, and a cache/storage manager.
 
 ## Layout
 - `:app` — Jetpack Compose app (Room, Ktor, Coil 3, `PdfRenderer`, EPUB parser, PCM audio engine)

@@ -1,8 +1,12 @@
 package com.zororead.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,6 +51,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,6 +122,8 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
     val readingStats by vm.readingStats.collectAsState()
     val audioState by vm.audioState.collectAsState()
     val storageStats by vm.storageStats.collectAsState()
+    val unreadCounts by vm.unreadCounts.collectAsState()
+    val totalUnread = remember(unreadCounts) { unreadCounts.values.sum() }
     val incomingTransfers by vm.incomingTransfers.collectAsState()
     val isUploadingTransfer by vm.isUploadingTransfer.collectAsState()
     val downloadingTransferId by vm.downloadingTransferId.collectAsState()
@@ -180,6 +187,22 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) vm.playLocalMp3Uri(uri)
+    }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    LaunchedEffect(showWelcome) {
+        if (!showWelcome && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
     }
 
     BackHandler(enabled = activeArchive != null || activeRoom != null || activeBook != null || currentTab != ReadTab.LIBRARY) {
@@ -369,6 +392,7 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                         publicRemoteRooms = publicRemoteRooms,
                         savedArchives = savedArchives,
                         books = books,
+                        unreadCounts = unreadCounts,
                         isSupabaseReady = prefs.isSupabaseReady,
                         onOpenRoom = { id, title -> vm.openChatRoom(id, title) },
                         onOpenRoomEntity = vm::openRoomEntity,
@@ -493,6 +517,15 @@ private fun ZoroReadRoot(vm: MainViewModel = viewModel()) {
                                             tint = if (selected) ZoroReadColors.Accent else ZoroReadColors.TextMuted,
                                             modifier = Modifier.size(21.dp)
                                         )
+                                        if (tab == ReadTab.ROOMS && totalUnread > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(8.dp)
+                                                    .align(Alignment.TopEnd)
+                                                    .clip(CircleShape)
+                                                    .background(ZoroReadColors.Danger)
+                                            )
+                                        }
                                         if (tab == ReadTab.SOCIAL && (incomingRequests.isNotEmpty() || incomingTransfers.isNotEmpty())) {
                                             Box(
                                                 modifier = Modifier

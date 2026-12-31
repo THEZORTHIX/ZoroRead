@@ -23,6 +23,7 @@ import com.zororead.app.data.db.ChatRoomSummary
 import com.zororead.app.data.db.HighlightEntity
 import com.zororead.app.data.db.SavedChatArchiveEntity
 import com.zororead.app.data.dictionary.DictionaryEntry
+import com.zororead.app.data.notify.ZoroReadNotifier
 import com.zororead.app.data.prefs.PdfColorMode
 import com.zororead.app.data.prefs.PdfLayoutMode
 import com.zororead.app.data.prefs.ReaderPrefsState
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -130,6 +132,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val authSession: StateFlow<AuthSessionState> = app.auth.session
     val readingStats: StateFlow<ReadingStatsState> = app.readingStats.state
     val audioState: StateFlow<AudioPlayerState> = app.audioEngine.state
+
+    val unreadCounts: StateFlow<Map<String, Int>> = combine(
+        dao.observeAllMessagesMeta(),
+        app.readState.lastReadByRoom,
+        app.prefs.state
+    ) { metas, lastReadMap, p ->
+        val myName = p.chatDisplayName
+        val counts = mutableMapOf<String, Int>()
+        metas.forEach { m ->
+            if (m.isSystemEvent) return@forEach
+            if (m.text.startsWith("[ZSYNC:") || m.text.startsWith("[ZMUSIC:") || m.text.startsWith("[ZREACT:")) return@forEach
+            if (m.author.equals(myName, ignoreCase = true)) return@forEach
+            val lastSeen = lastReadMap[m.roomId] ?: 0L
+            if (m.createdAt > lastSeen) {
+                counts[m.roomId] = (counts[m.roomId] ?: 0) + 1
+            }
+        }
+        counts
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val _storageStats = MutableStateFlow("Calculating..." to "Calculating...")
     val storageStats: StateFlow<Pair<String, String>> = _storageStats.asStateFlow()
@@ -697,12 +718,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openRoomEntity(room: ChatRoomEntity) {
         _activeRoom.value = room
+        app.readState.markRoomRead(room.roomId, System.currentTimeMillis())
         roomMessagesJob?.cancel()
         roomPollJob?.cancel()
 
         roomMessagesJob = viewModelScope.launch {
             dao.observeRoomMessages(room.roomId).collect { list ->
                 _activeMessages.value = list
+                val latestTs = list.maxOfOrNull { it.createdAt } ?: System.currentTimeMillis()
+                app.readState.markRoomRead(room.roomId, maxOf(latestTs, System.currentTimeMillis()))
             }
         }
 
@@ -1127,6 +1151,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!p.isSupabaseReady) return
         viewModelScope.launch {
             val list = app.bookTransfer.fetchIncoming(p.activeSupabaseUrl, p.activeSupabaseKey, p.userHandle)
+            list.forEach { drop ->
+                if (!app.readState.wasDropNotified(drop.id)) {
+                    app.readState.markDropNotified(drop.id)
+                    ZoroReadNotifier.notifyBookDrop(app, drop.id, drop.senderName, drop.title, drop.format)
+                }
+            }
             _incomingTransfers.value = list
         }
     }
@@ -1447,6 +1477,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             _incomingRequests.value = reqs
+            reqs.forEach { req ->
+                if (!app.readState.wasFollowNotified(req.id)) {
+                    app.readState.markFollowNotified(req.id)
+                    ZoroReadNotifier.notifyFollowRequest(app, req.id, req.followerName, req.followerHandle)
+                }
+            }
             _followers.value = flwrs
             _following.value = flwng
             _readerDirectory.value = dir
@@ -1508,6 +1544,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         prefs = app.prefs.state.value,
                         books = dao.getAllBooksOnce(),
                         bookmarks = dao.getAllBookmarksOnce(),
+                        highlights = dao.getAllHighlightsOnce(),
+                        stats = app.readingStats.state.value,
                         archives = dao.getAllArchivesOnce(),
                         blocked = dao.getAllBlockedOnce()
                     )
@@ -1560,6 +1598,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     prefs = p,
                     books = dao.getAllBooksOnce(),
                     bookmarks = dao.getAllBookmarksOnce(),
+                    highlights = dao.getAllHighlightsOnce(),
+                    stats = app.readingStats.state.value,
                     archives = dao.getAllArchivesOnce(),
                     blocked = dao.getAllBlockedOnce()
                 )
@@ -1627,6 +1667,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.prefs.setFontSize(payload.fontSizeSp)
         app.prefs.setLineHeight(payload.lineHeightMultiplier)
         app.prefs.setUseSerifFont(payload.useSerifFont)
+        app.prefs.setAppThemeId(payload.appThemeId)
+        app.prefs.setReaderDimmer(payload.readerDimmer)
+        app.prefs.setReaderWarmth(payload.readerWarmth)
+        app.prefs.setEpubMarginDp(payload.epubMarginDp)
+        app.prefs.setEpubJustifyText(payload.epubJustifyText)
+        app.prefs.setPdfLayoutMode(BackupManager.parsePdfLayoutOrDefault(payload.pdfLayoutMode))
+        app.prefs.setPdfColorMode(BackupManager.parsePdfColorOrDefault(payload.pdfColorMode))
+        app.prefs.setPdfKeepScreenOn(payload.pdfKeepScreenOn)
+        app.prefs.setDailyGoalMinutes(payload.dailyGoalMinutes)
+
+        payload.stats?.let { s ->
+            app.readingStats.restoreStats(
+                streakDays = s.streakDays,
+                bestStreakDays = s.bestStreakDays,
+                totalMinutes = s.totalMinutes,
+                totalPagesRead = s.totalPagesRead,
+                lastReadDate = s.lastReadDate
+            )
+        }
 
         var restored = 0
         payload.books.forEach { b ->
@@ -1643,18 +1702,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 restored++
             }
         }
+        val existingBmKeys = dao.getAllBookmarksOnce()
+            .map { "${it.bookId}|${it.chapterIndex}|${it.pageIndex}|${it.label}" }.toSet()
         payload.bookmarks.forEach { bm ->
-            dao.insertBookmark(
-                BookmarkEntity(
-                    bookId = bm.bookId,
-                    chapterIndex = bm.chapterIndex,
-                    pageIndex = bm.pageIndex,
-                    label = bm.label,
-                    snippet = bm.snippet,
-                    createdAt = bm.createdAt
+            val key = "${bm.bookId}|${bm.chapterIndex}|${bm.pageIndex}|${bm.label}"
+            if (key !in existingBmKeys) {
+                dao.insertBookmark(
+                    BookmarkEntity(
+                        bookId = bm.bookId,
+                        chapterIndex = bm.chapterIndex,
+                        pageIndex = bm.pageIndex,
+                        label = bm.label,
+                        snippet = bm.snippet,
+                        createdAt = bm.createdAt
+                    )
                 )
-            )
-            restored++
+                restored++
+            }
+        }
+        val existingHlKeys = dao.getAllHighlightsOnce()
+            .map { "${it.bookId}|${it.chapterIndex}|${it.paragraphIndex}|${it.quoteText}" }.toSet()
+        payload.highlights.forEach { hl ->
+            val key = "${hl.bookId}|${hl.chapterIndex}|${hl.paragraphIndex}|${hl.quoteText}"
+            if (key !in existingHlKeys) {
+                dao.insertHighlight(
+                    HighlightEntity(
+                        bookId = hl.bookId,
+                        chapterIndex = hl.chapterIndex,
+                        paragraphIndex = hl.paragraphIndex,
+                        chapterTitle = hl.chapterTitle,
+                        quoteText = hl.quoteText,
+                        note = hl.note,
+                        colorKey = hl.colorKey,
+                        createdAt = hl.createdAt
+                    )
+                )
+                restored++
+            }
         }
         payload.savedArchives.forEach { a ->
             dao.insertArchive(

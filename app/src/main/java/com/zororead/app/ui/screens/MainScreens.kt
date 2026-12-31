@@ -734,6 +734,7 @@ fun RoomsScreen(
     publicRemoteRooms: List<ChatRoomEntity>,
     savedArchives: List<SavedChatArchiveEntity>,
     books: List<BookEntity>,
+    unreadCounts: Map<String, Int> = emptyMap(),
     isSupabaseReady: Boolean,
     onOpenRoom: (roomId: String, title: String) -> Unit,
     onOpenRoomEntity: (ChatRoomEntity) -> Unit,
@@ -824,6 +825,7 @@ fun RoomsScreen(
                         Text("General Book Lounge", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
                         Text("Public discussion for any book or hot take", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                     }
+                    UnreadPill(unreadCounts[MainViewModel.GENERAL_ROOM_ID] ?: 0)
                 }
             }
         }
@@ -853,6 +855,7 @@ fun RoomsScreen(
                                 color = ZoroReadColors.Accent
                             )
                         }
+                        UnreadPill(unreadCounts[r.roomId] ?: 0)
                     }
                 }
             }
@@ -895,6 +898,7 @@ fun RoomsScreen(
                             Text(r.title, style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
                             Text("Host: ${r.hostName}", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                         }
+                        UnreadPill(unreadCounts[r.roomId] ?: 0)
                     }
                 }
             }
@@ -911,6 +915,7 @@ fun RoomsScreen(
                             Text(book.title, style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("Tap to open discussion", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                         }
+                        UnreadPill(unreadCounts[book.chatRoomId] ?: 0)
                     }
                 }
             }
@@ -1331,7 +1336,7 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.Info, null, tint = ZoroReadColors.Accent)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("ZoroRead v1.1.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
+                        Text("ZoroRead v1.2.0", style = MaterialTheme.typography.titleMedium, color = ZoroReadColors.TextPrimary)
                         Text("Made with love by Ayush (@I914900HX) • Tap to share app", style = MaterialTheme.typography.labelSmall, color = ZoroReadColors.TextSecondary)
                     }
                 }
@@ -1391,5 +1396,24 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun UnreadPill(count: Int) {
+    if (count <= 0) return
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(ZoroReadColors.Accent)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = if (count > 99) "99+" else "$count",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFF161310),
+            fontWeight = FontWeight.Bold
+        )
     }
 }

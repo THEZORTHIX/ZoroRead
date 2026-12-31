@@ -12,6 +12,9 @@ import com.zororead.app.data.auth.SupabaseAuthClient
 import com.zororead.app.data.chat.SupabaseChatClient
 import com.zororead.app.data.db.ZoroReadDatabase
 import com.zororead.app.data.dictionary.DictionaryClient
+import com.zororead.app.data.notify.ChatReadStateStore
+import com.zororead.app.data.notify.ZoroReadNotifier
+import com.zororead.app.data.notify.ZoroReadSyncJobService
 import com.zororead.app.data.prefs.ReaderPreferences
 import com.zororead.app.data.social.SupabaseSocialClient
 import com.zororead.app.data.stats.ReadingStatsStore
@@ -46,6 +49,8 @@ class ZoroReadApp : Application(), SingletonImageLoader.Factory {
         private set
     lateinit var bookTransfer: BookTransferClient
         private set
+    lateinit var readState: ChatReadStateStore
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -66,6 +71,9 @@ class ZoroReadApp : Application(), SingletonImageLoader.Factory {
         audioEngine = ReadingAudioEngine()
         dictionary = DictionaryClient()
         bookTransfer = BookTransferClient()
+        readState = ChatReadStateStore(this)
+        ZoroReadNotifier.ensureChannels(this)
+        ZoroReadSyncJobService.schedule(this)
     }
 
     // Fast memory + disk cache for book covers so scrolling feels instantaneous
